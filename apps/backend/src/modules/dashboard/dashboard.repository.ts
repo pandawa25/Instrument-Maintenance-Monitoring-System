@@ -70,6 +70,34 @@ export class DashboardRepository {
     }));
   }
 
+  // PmPeriodExecution tidak punya kolom areaId langsung (area ada di Equipment),
+  // jadi tidak bisa pakai groupBy biasa seperti CM di atas — ambil equipment.areaId
+  // lalu agregasi di JS. Cukup untuk skala 1 plant/<20 user (lihat catatan serupa
+  // di getFailuresInPeriod/getPmExecutionsInPeriod).
+  async getPmExecutionCountByArea() {
+    const rows = await this.prisma.pmPeriodExecution.findMany({
+      where: { deletedAt: null },
+      select: { equipment: { select: { areaId: true } } },
+    });
+
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      counts.set(row.equipment.areaId, (counts.get(row.equipment.areaId) ?? 0) + 1);
+    }
+
+    const areas = await this.prisma.area.findMany({
+      where: { id: { in: Array.from(counts.keys()) } },
+      select: { id: true, areaCode: true, areaName: true },
+    });
+    const areaMap = new Map(areas.map((a) => [a.id, a]));
+
+    return Array.from(counts.entries()).map(([areaId, count]) => ({
+      areaCode: areaMap.get(areaId)?.areaCode ?? '-',
+      areaName: areaMap.get(areaId)?.areaName ?? '-',
+      count,
+    }));
+  }
+
   // --- Sebaran Equipment (inventory/populasi, bukan kejadian maintenance) ---
 
   async getEquipmentCountByArea() {
@@ -236,9 +264,9 @@ export class DashboardRepository {
     });
   }
 
-  async getPmExecutionDatesInRange(from: Date, to: Date, status: PmExecutionStatus) {
+  async getPmExecutionDatesInRange(from: Date, to: Date, status?: PmExecutionStatus) {
     return this.prisma.pmPeriodExecution.findMany({
-      where: { deletedAt: null, status, pmPeriod: { plannedDate: { gte: from, lt: to } } },
+      where: { deletedAt: null, ...(status ? { status } : {}), pmPeriod: { plannedDate: { gte: from, lt: to } } },
       select: { pmPeriod: { select: { plannedDate: true } } },
     });
   }

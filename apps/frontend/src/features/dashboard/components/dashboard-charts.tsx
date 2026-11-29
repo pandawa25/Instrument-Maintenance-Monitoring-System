@@ -69,7 +69,7 @@ export function MaintenanceByAreaChart({ data, isLoading }: { data?: Maintenance
   const chartData = (data ?? []).slice(0, 10).map((d) => ({ ...d, label: d.areaCode }));
 
   return (
-    <ChartCard title="Maintenance by Area">
+    <ChartCard title="Maintenance by Area (Corrective + Preventive)">
       {isLoading ? (
         <ChartSkeleton />
       ) : chartData.length === 0 ? (
@@ -111,7 +111,7 @@ export function MaintenanceByCategoryChart({
   const total = chartData.reduce((sum, d) => sum + d.value, 0);
 
   return (
-    <ChartCard title="Maintenance by Failure Category">
+    <ChartCard title="Corrective Maintenance by Failure Category">
       {isLoading ? (
         <ChartSkeleton />
       ) : total === 0 ? (

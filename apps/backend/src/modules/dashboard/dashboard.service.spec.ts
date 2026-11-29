@@ -7,12 +7,27 @@ function buildRepository(opts: {
   pmExecutions?: any[];
   areaLookup?: Map<string, { id: string; areaCode: string; areaName: string }>;
   equipmentList?: any[];
+  maintenanceDatesInRange?: any[];
+  pmExecutionDatesInRange?: any[];
+  maintenanceCountByArea?: any[];
+  pmExecutionCountByArea?: any[];
 }) {
   return {
     getFailuresInPeriod: jest.fn().mockResolvedValue(opts.failures ?? []),
     getPmExecutionsInPeriod: jest.fn().mockResolvedValue(opts.pmExecutions ?? []),
     getAreaLookup: jest.fn().mockResolvedValue(opts.areaLookup ?? new Map()),
     getActiveEquipmentForHealthIndex: jest.fn().mockResolvedValue(opts.equipmentList ?? []),
+    getMaintenanceDatesInRange: jest.fn().mockResolvedValue(opts.maintenanceDatesInRange ?? []),
+    getPmExecutionDatesInRange: jest.fn().mockResolvedValue(opts.pmExecutionDatesInRange ?? []),
+    getMaintenanceCountByArea: jest.fn().mockResolvedValue(opts.maintenanceCountByArea ?? []),
+    getPmExecutionCountByArea: jest.fn().mockResolvedValue(opts.pmExecutionCountByArea ?? []),
+    getMaintenanceCountByFailureCategory: jest.fn().mockResolvedValue([]),
+    getPmComplianceCounts: jest.fn().mockResolvedValue({ completed: 0, pendingExecutions: [] }),
+    getMaintenanceDatesLastMonths: jest.fn().mockResolvedValue([]),
+    getEquipmentCountByArea: jest.fn().mockResolvedValue([]),
+    getEquipmentCountByType: jest.fn().mockResolvedValue([]),
+    getEquipmentCountByStatus: jest.fn().mockResolvedValue([]),
+    getEquipmentCountByCriticality: jest.fn().mockResolvedValue([]),
   };
 }
 
@@ -298,5 +313,83 @@ describe('DashboardService.getHealthIndex', () => {
 
     expect(result.items[0].category).toBe('GOOD');
     expect(result.items[0].healthScore).toBe(100);
+  });
+});
+
+// Regresi untuk fix "dashboard cuma hitung Corrective, Preventive hilang" —
+// getTrend() untuk tab "Aktivitas Maintenance" harus menggabung CorrectiveMaintenance
+// + PmPeriodExecution untuk metric total/open/completed (in_progress sengaja CM-only,
+// PM cuma punya status PENDING/COMPLETED).
+describe('DashboardService.getTrend — gabungan Corrective + Preventive', () => {
+  const from = new Date('2026-11-01');
+  const to = new Date('2026-11-30');
+
+  it('maintenance_total = jumlah CM + PM pada tanggal yang sama', async () => {
+    const repo = buildRepository({
+      maintenanceDatesInRange: [{ maintenanceDate: new Date('2026-11-10') }],
+      pmExecutionDatesInRange: [{ pmPeriod: { plannedDate: new Date('2026-11-10') } }, { pmPeriod: { plannedDate: new Date('2026-11-15') } }],
+    });
+    const service = new DashboardService(repo as any);
+
+    const points = await service.getTrend('maintenance_total', from, to);
+
+    expect(points.find((p) => p.date === '2026-11-10')?.value).toBe(2); // 1 CM + 1 PM
+    expect(points.find((p) => p.date === '2026-11-15')?.value).toBe(1); // 1 PM
+    expect(repo.getMaintenanceDatesInRange).toHaveBeenCalledWith(from, to);
+    expect(repo.getPmExecutionDatesInRange).toHaveBeenCalledWith(from, to);
+  });
+
+  it('maintenance_open = CM status OPEN + PM status PENDING', async () => {
+    const repo = buildRepository({});
+    const service = new DashboardService(repo as any);
+
+    await service.getTrend('maintenance_open', from, to);
+
+    expect(repo.getMaintenanceDatesInRange).toHaveBeenCalledWith(from, to, 'OPEN');
+    expect(repo.getPmExecutionDatesInRange).toHaveBeenCalledWith(from, to, 'PENDING');
+  });
+
+  it('maintenance_completed = CM status COMPLETED + PM status COMPLETED', async () => {
+    const repo = buildRepository({});
+    const service = new DashboardService(repo as any);
+
+    await service.getTrend('maintenance_completed', from, to);
+
+    expect(repo.getMaintenanceDatesInRange).toHaveBeenCalledWith(from, to, 'COMPLETED');
+    expect(repo.getPmExecutionDatesInRange).toHaveBeenCalledWith(from, to, 'COMPLETED');
+  });
+
+  it('maintenance_in_progress tetap CM-only (PM tidak punya status in-progress)', async () => {
+    const repo = buildRepository({});
+    const service = new DashboardService(repo as any);
+
+    await service.getTrend('maintenance_in_progress', from, to);
+
+    expect(repo.getMaintenanceDatesInRange).toHaveBeenCalledWith(from, to, 'IN_PROGRESS');
+    expect(repo.getPmExecutionDatesInRange).not.toHaveBeenCalled();
+  });
+});
+
+describe('DashboardService.getCharts — Maintenance by Area gabungan Corrective + Preventive', () => {
+  it('menjumlahkan count CM & PM per areaCode yang sama, area unik tetap muncul', async () => {
+    const repo = buildRepository({
+      maintenanceCountByArea: [
+        { areaCode: 'AR-01', areaName: 'Area 1', count: 5 },
+        { areaCode: 'AR-02', areaName: 'Area 2', count: 2 },
+      ],
+      pmExecutionCountByArea: [
+        { areaCode: 'AR-01', areaName: 'Area 1', count: 3 },
+        { areaCode: 'AR-03', areaName: 'Area 3', count: 1 },
+      ],
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getCharts();
+
+    expect(result.maintenanceByArea).toEqual([
+      { areaCode: 'AR-01', areaName: 'Area 1', count: 8 }, // 5 CM + 3 PM
+      { areaCode: 'AR-02', areaName: 'Area 2', count: 2 }, // CM-only
+      { areaCode: 'AR-03', areaName: 'Area 3', count: 1 }, // PM-only
+    ]);
   });
 });

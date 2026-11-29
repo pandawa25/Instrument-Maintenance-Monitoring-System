@@ -172,7 +172,8 @@ export class DashboardService {
 
   async getCharts() {
     const [
-      maintenanceByArea,
+      correctiveByArea,
+      pmByArea,
       maintenanceByFailureCategory,
       pmComplianceRaw,
       maintenanceByMonth,
@@ -182,6 +183,7 @@ export class DashboardService {
       equipmentByCriticality,
     ] = await Promise.all([
       this.repository.getMaintenanceCountByArea(),
+      this.repository.getPmExecutionCountByArea(),
       this.repository.getMaintenanceCountByFailureCategory(),
       this.repository.getPmComplianceCounts(),
       this.getMaintenanceTrend(),
@@ -200,9 +202,15 @@ export class DashboardService {
       else pendingOnTime++;
     }
 
+    // "Maintenance by Area" = seluruh kegiatan maintenance (Corrective + Preventive)
+    // digabung per area — sebelumnya cuma Corrective, jadi PM "hilang" dari chart ini.
+    // Failure Category SENGAJA tetap Corrective-only: PM tidak punya konsep
+    // failure category (bukan kejadian kegagalan, tapi jadwal rutin).
+    const maintenanceByArea = this.combineByArea(correctiveByArea, pmByArea);
+
     return {
       maintenanceByMonth,
-      maintenanceByArea: maintenanceByArea.sort((a, b) => b.count - a.count),
+      maintenanceByArea,
       maintenanceByFailureCategory: maintenanceByFailureCategory.sort((a, b) => b.count - a.count),
       pmCompliance: { completed: pmComplianceRaw.completed, pendingOnTime, overdue },
       // Sebaran populasi equipment (inventory) — beda dari maintenanceByArea di atas yang
@@ -214,6 +222,24 @@ export class DashboardService {
       equipmentByStatus: sortByFixedOrder(equipmentByStatus, STATUS_ORDER, 'status'),
       equipmentByCriticality: sortByFixedOrder(equipmentByCriticality, CRITICALITY_ORDER, 'criticality'),
     };
+  }
+
+  // Gabung 2 daftar {areaCode, areaName, count} (Corrective + Preventive) jadi satu,
+  // dijumlah per areaCode, lalu diurutkan terbesar dulu — dipakai di getCharts().
+  private combineByArea(
+    a: { areaCode: string; areaName: string; count: number }[],
+    b: { areaCode: string; areaName: string; count: number }[],
+  ) {
+    const merged = new Map<string, { areaCode: string; areaName: string; count: number }>();
+    for (const row of [...a, ...b]) {
+      const existing = merged.get(row.areaCode);
+      if (existing) {
+        existing.count += row.count;
+      } else {
+        merged.set(row.areaCode, { ...row });
+      }
+    }
+    return Array.from(merged.values()).sort((x, y) => y.count - x.count);
   }
 
   private async getMaintenanceTrend() {
@@ -456,18 +482,44 @@ export class DashboardService {
     };
 
     switch (metric) {
-      case 'maintenance_total':
-      case 'maintenance_open':
-      case 'maintenance_in_progress':
-      case 'maintenance_completed': {
-        const statusByMetric = {
-          maintenance_total: undefined,
-          maintenance_open: 'OPEN' as const,
-          maintenance_in_progress: 'IN_PROGRESS' as const,
-          maintenance_completed: 'COMPLETED' as const,
-        };
-        const rows = await this.repository.getMaintenanceDatesInRange(from, to, statusByMetric[metric]);
+      // "Total/Open/Completed" = Corrective + Preventive digabung (keduanya sama-sama
+      // "kegiatan maintenance"). "In Progress" sengaja CM-only (lihat case terpisah di
+      // bawah) karena PmPeriodExecution cuma punya 2 status (PENDING/COMPLETED) — tidak
+      // ada state "sedang dikerjakan" di level eksekusi PM untuk dipetakan ke sini.
+      case 'maintenance_total': {
+        const [cmRows, pmRows] = await Promise.all([
+          this.repository.getMaintenanceDatesInRange(from, to),
+          this.repository.getPmExecutionDatesInRange(from, to),
+        ]);
+        cmRows.forEach((r) => bump(r.maintenanceDate));
+        pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
+        break;
+      }
+
+      case 'maintenance_open': {
+        // PENDING = PM yang belum dieksekusi, dianggap padanan "Open" utk Corrective.
+        const [cmRows, pmRows] = await Promise.all([
+          this.repository.getMaintenanceDatesInRange(from, to, 'OPEN'),
+          this.repository.getPmExecutionDatesInRange(from, to, 'PENDING'),
+        ]);
+        cmRows.forEach((r) => bump(r.maintenanceDate));
+        pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
+        break;
+      }
+
+      case 'maintenance_in_progress': {
+        const rows = await this.repository.getMaintenanceDatesInRange(from, to, 'IN_PROGRESS');
         rows.forEach((r) => bump(r.maintenanceDate));
+        break;
+      }
+
+      case 'maintenance_completed': {
+        const [cmRows, pmRows] = await Promise.all([
+          this.repository.getMaintenanceDatesInRange(from, to, 'COMPLETED'),
+          this.repository.getPmExecutionDatesInRange(from, to, 'COMPLETED'),
+        ]);
+        cmRows.forEach((r) => bump(r.maintenanceDate));
+        pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
         break;
       }
 
