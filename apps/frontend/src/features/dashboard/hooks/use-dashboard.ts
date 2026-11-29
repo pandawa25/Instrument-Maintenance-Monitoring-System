@@ -17,8 +17,15 @@ export function useDashboardSummary() {
   return useQuery({ queryKey: ['dashboard', 'summary'], queryFn: fetchDashboardSummary, staleTime: STALE_TIME });
 }
 
-export function useDashboardCharts() {
-  return useQuery({ queryKey: ['dashboard', 'charts'], queryFn: fetchDashboardCharts, staleTime: STALE_TIME });
+// `from`/`to` ikut DateRangePicker Dashboard, `source` ikut toggle Semua/Corrective/
+// Preventive di tab Aktivitas Maintenance — lihat DashboardService.getCharts() untuk
+// field mana saja yang benar-benar terpengaruh (PM Compliance & Sebaran Equipment TIDAK).
+export function useDashboardCharts(from?: string, to?: string, source?: TrendSource) {
+  return useQuery({
+    queryKey: ['dashboard', 'charts', from, to, source],
+    queryFn: () => fetchDashboardCharts(from, to, source),
+    staleTime: STALE_TIME,
+  });
 }
 
 export function useDashboardRecent() {

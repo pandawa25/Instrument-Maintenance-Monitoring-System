@@ -10,6 +10,12 @@ function buildRepository() {
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn().mockResolvedValue([]),
     },
+    correctiveMaintenance: {
+      groupBy: jest.fn().mockResolvedValue([]),
+    },
+    area: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
   };
   const repository = new DashboardRepository(prisma as any);
   return { repository, prisma };
@@ -46,6 +52,49 @@ describe('DashboardRepository.getPmExecutionDatesLastMonths', () => {
     expect(prisma.pmPeriodExecution.findMany).toHaveBeenCalledWith({
       where: { deletedAt: null, executionDate: { gte: since } },
       select: { executionDate: true },
+    });
+  });
+});
+
+describe('DashboardRepository.getMaintenanceCountByArea — filter tanggal (DateRangePicker)', () => {
+  it('tanpa from/to -> where cuma deletedAt (perilaku lama)', async () => {
+    const { repository, prisma } = buildRepository();
+
+    await repository.getMaintenanceCountByArea();
+
+    expect(prisma.correctiveMaintenance.groupBy).toHaveBeenCalledWith({
+      by: ['areaId'],
+      where: { deletedAt: null },
+      _count: { _all: true },
+    });
+  });
+
+  it('dengan from/to -> filter maintenanceDate gte/lte ikut masuk where', async () => {
+    const { repository, prisma } = buildRepository();
+    const from = new Date('2026-10-01');
+    const to = new Date('2026-10-31T23:59:59.999');
+
+    await repository.getMaintenanceCountByArea(from, to);
+
+    expect(prisma.correctiveMaintenance.groupBy).toHaveBeenCalledWith({
+      by: ['areaId'],
+      where: { deletedAt: null, maintenanceDate: { gte: from, lte: to } },
+      _count: { _all: true },
+    });
+  });
+});
+
+describe('DashboardRepository.getPmExecutionCountByArea — filter tanggal (DateRangePicker)', () => {
+  it('dengan from/to -> filter executionDate (bukan plannedDate) gte/lte ikut masuk where', async () => {
+    const { repository, prisma } = buildRepository();
+    const from = new Date('2026-10-01');
+    const to = new Date('2026-10-31T23:59:59.999');
+
+    await repository.getPmExecutionCountByArea(from, to);
+
+    expect(prisma.pmPeriodExecution.findMany).toHaveBeenCalledWith({
+      where: { deletedAt: null, executionDate: { gte: from, lte: to } },
+      select: { equipment: { select: { areaId: true } } },
     });
   });
 });

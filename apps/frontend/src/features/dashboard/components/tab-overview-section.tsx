@@ -23,6 +23,15 @@ interface Props {
    * 2 sumber, CorrectiveMaintenance + PmPeriodExecution). Tab lain tidak perlu ini.
    */
   withSourceFilter?: boolean;
+  /**
+   * Controlled source (opsional) — dipakai DashboardPage utk tab "Aktivitas
+   * Maintenance" supaya toggle ini juga ikut memfilter chart "Maintenance by Area"
+   * yang dirender di luar komponen ini (lihat dashboard-page.tsx). Kalau tidak
+   * diberikan, komponen ini pakai state internal sendiri (perilaku lama, dipakai
+   * tab lain yang withSourceFilter-nya false).
+   */
+  source?: TrendSource;
+  onSourceChange?: (source: TrendSource) => void;
 }
 
 // Gabungkan 2 TrendPoint[] (corrective & preventive) jadi 1 array data buat
@@ -42,9 +51,11 @@ function zipTrendSeries(corrective: TrendPoint[], preventive: TrendPoint[]) {
 // Dashboard — klik salah satu kotak mengganti metric yang digambar di
 // TrendChart di bawahnya. Total tiap kotak & data chart metric aktif sama-sama
 // diambil lewat endpoint /dashboard/trend (di-batch per tab lewat useQueries).
-export function TabOverviewSection({ cards, chartTitle, range, withSourceFilter }: Props) {
+export function TabOverviewSection({ cards, chartTitle, range, withSourceFilter, source: controlledSource, onSourceChange }: Props) {
   const [activeMetric, setActiveMetric] = useState<TrendMetric>(cards[0].metric);
-  const [source, setSource] = useState<TrendSource>('all');
+  const [internalSource, setInternalSource] = useState<TrendSource>('all');
+  const source = controlledSource ?? internalSource;
+  const setSource = onSourceChange ?? setInternalSource;
   const colors = useChartColors();
 
   // Kalau tab berganti (daftar cards berubah) dan metric aktif sebelumnya tidak

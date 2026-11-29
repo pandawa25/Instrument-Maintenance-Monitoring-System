@@ -69,10 +69,12 @@ export class DashboardRepository {
     });
   }
 
-  async getMaintenanceCountByArea() {
+  // `from`/`to` opsional (dari DateRangePicker di Dashboard) — filter berdasarkan
+  // maintenanceDate, konsisten dengan field yang dipakai chart tren bulanan.
+  async getMaintenanceCountByArea(from?: Date, to?: Date) {
     const grouped = await this.prisma.correctiveMaintenance.groupBy({
       by: ['areaId'],
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...(from && to ? { maintenanceDate: { gte: from, lte: to } } : {}) },
       _count: { _all: true },
     });
 
@@ -93,9 +95,12 @@ export class DashboardRepository {
   // jadi tidak bisa pakai groupBy biasa seperti CM di atas — ambil equipment.areaId
   // lalu agregasi di JS. Cukup untuk skala 1 plant/<20 user (lihat catatan serupa
   // di getFailuresInPeriod/getPmExecutionsInPeriod).
-  async getPmExecutionCountByArea() {
+  // `from`/`to` filter berdasarkan executionDate (tanggal AKTUAL eksekusi) — PM yang
+  // masih PENDING (executionDate null) otomatis tidak ikut terhitung saat filter
+  // tanggal aktif, sama seperti pola di getMaintenanceTrend().
+  async getPmExecutionCountByArea(from?: Date, to?: Date) {
     const rows = await this.prisma.pmPeriodExecution.findMany({
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...(from && to ? { executionDate: { gte: from, lte: to } } : {}) },
       select: { equipment: { select: { areaId: true } } },
     });
 
@@ -179,10 +184,10 @@ export class DashboardRepository {
     return grouped.map((g) => ({ criticality: g.criticality, count: g._count._all }));
   }
 
-  async getMaintenanceCountByFailureCategory() {
+  async getMaintenanceCountByFailureCategory(from?: Date, to?: Date) {
     const grouped = await this.prisma.correctiveMaintenance.groupBy({
       by: ['failureCategory'],
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...(from && to ? { maintenanceDate: { gte: from, lte: to } } : {}) },
       _count: { _all: true },
     });
 

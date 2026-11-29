@@ -35,6 +35,7 @@ import { TabOverviewSection } from '../components/tab-overview-section';
 import type { ClickableCardDef } from '../components/clickable-summary-cards';
 import { defaultDateRange, type DateRange } from '../utils/date-range';
 import { WorkOrderDashboardPanel } from '@/features/work-orders/components/work-order-dashboard-panel';
+import type { TrendSource } from '../types/dashboard.types';
 
 // Urutan tab: Aktivitas Maintenance jadi tab pertama/default sesuai permintaan
 // desain dashboard terbaru (sebelumnya Sebaran Equipment ada di urutan pertama).
@@ -84,8 +85,11 @@ export function DashboardPage() {
   );
   const [tab, setTab] = useState(BASE_TABS[0].value);
   const [range, setRange] = useState<DateRange>(defaultDateRange);
+  // Diangkat ke sini (bukan state internal TabOverviewSection) supaya toggle yang
+  // sama juga memfilter chart "Maintenance by Area" di bawahnya (lihat getCharts()).
+  const [maintenanceSource, setMaintenanceSource] = useState<TrendSource>('all');
 
-  const { data: charts, isLoading: chartsLoading } = useDashboardCharts();
+  const { data: charts, isLoading: chartsLoading } = useDashboardCharts(range.from, range.to, maintenanceSource);
   const { data: recent, isLoading: recentLoading } = useDashboardRecent();
 
   return (
@@ -102,7 +106,14 @@ export function DashboardPage() {
 
       <TabPanel active={tab === 'maintenance'}>
         <div className="space-y-4">
-          <TabOverviewSection cards={MAINTENANCE_CARDS} chartTitle="Grafik Performa Maintenance" range={range} withSourceFilter />
+          <TabOverviewSection
+            cards={MAINTENANCE_CARDS}
+            chartTitle="Grafik Performa Maintenance"
+            range={range}
+            withSourceFilter
+            source={maintenanceSource}
+            onSourceChange={setMaintenanceSource}
+          />
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <MaintenanceByAreaChart data={charts?.maintenanceByArea} isLoading={chartsLoading} />

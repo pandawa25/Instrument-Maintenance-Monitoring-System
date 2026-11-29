@@ -18,8 +18,8 @@ export async function fetchDashboardSummary() {
   return data.data;
 }
 
-export async function fetchDashboardCharts() {
-  const { data } = await api.get<{ data: DashboardCharts }>('/dashboard/charts');
+export async function fetchDashboardCharts(from?: string, to?: string, source?: TrendSource) {
+  const { data } = await api.get<{ data: DashboardCharts }>('/dashboard/charts', { params: { from, to, source } });
   return data.data;
 }
 

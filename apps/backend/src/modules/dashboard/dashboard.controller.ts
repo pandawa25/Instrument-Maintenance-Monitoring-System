@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { PermissionModule } from '@prisma/client';
 import { DashboardService } from './dashboard.service';
 import { GetTrendQueryDto } from './dto/get-trend-query.dto';
+import { GetChartsQueryDto } from './dto/get-charts-query.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
@@ -22,9 +23,16 @@ export class DashboardController {
   }
 
   @Get('charts')
-  @ApiOperation({ summary: 'Data untuk chart Dashboard (tren bulanan, per area, per kategori, PM compliance)' })
-  getCharts() {
-    return this.dashboardService.getCharts();
+  @ApiOperation({
+    summary:
+      'Data untuk chart Dashboard (tren bulanan, per area, per kategori, PM compliance). ' +
+      '`from`/`to`/`source` opsional — lihat GetChartsQueryDto untuk cakupan tiap field.',
+  })
+  getCharts(@Query() query: GetChartsQueryDto) {
+    // `to` inklusif di level hari, sama seperti GET /dashboard/trend.
+    const from = query.from ? new Date(`${query.from}T00:00:00`) : undefined;
+    const to = query.to ? new Date(`${query.to}T23:59:59.999`) : undefined;
+    return this.dashboardService.getCharts(from, to, query.source);
   }
 
   @Get('recent')

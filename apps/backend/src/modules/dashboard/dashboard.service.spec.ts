@@ -428,6 +428,60 @@ describe('DashboardService.getCharts — Maintenance by Area, Corrective & Preve
       { areaCode: 'AR-03', areaName: 'Area 3', correctiveCount: 0, preventiveCount: 1 }, // PM-only
     ]);
   });
+
+  it('source=corrective -> skip query PM sama sekali, preventiveCount 0 di semua area', async () => {
+    const repo = buildRepository({
+      maintenanceCountByArea: [{ areaCode: 'AR-01', areaName: 'Area 1', count: 5 }],
+      pmExecutionCountByArea: [{ areaCode: 'AR-01', areaName: 'Area 1', count: 3 }],
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getCharts(undefined, undefined, 'corrective');
+
+    expect(repo.getPmExecutionCountByArea).not.toHaveBeenCalled();
+    expect(result.maintenanceByArea).toEqual([{ areaCode: 'AR-01', areaName: 'Area 1', correctiveCount: 5, preventiveCount: 0 }]);
+  });
+
+  it('source=preventive -> skip query CM sama sekali, correctiveCount 0 di semua area', async () => {
+    const repo = buildRepository({
+      maintenanceCountByArea: [{ areaCode: 'AR-01', areaName: 'Area 1', count: 5 }],
+      pmExecutionCountByArea: [{ areaCode: 'AR-01', areaName: 'Area 1', count: 3 }],
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getCharts(undefined, undefined, 'preventive');
+
+    expect(repo.getMaintenanceCountByArea).not.toHaveBeenCalled();
+    expect(result.maintenanceByArea).toEqual([{ areaCode: 'AR-01', areaName: 'Area 1', correctiveCount: 0, preventiveCount: 3 }]);
+  });
+});
+
+describe('DashboardService.getCharts — filter tanggal (DateRangePicker)', () => {
+  it('meneruskan from/to ke chart berbasis kejadian (Area, Failure Category), TAPI TIDAK ke PM Compliance & Sebaran Equipment', async () => {
+    const repo = buildRepository({});
+    const service = new DashboardService(repo as any);
+    const from = new Date('2026-10-01');
+    const to = new Date('2026-10-31T23:59:59.999');
+
+    await service.getCharts(from, to);
+
+    expect(repo.getMaintenanceCountByArea).toHaveBeenCalledWith(from, to);
+    expect(repo.getPmExecutionCountByArea).toHaveBeenCalledWith(from, to);
+    expect(repo.getMaintenanceCountByFailureCategory).toHaveBeenCalledWith(from, to);
+    // Snapshot kondisi saat ini — sengaja tidak menerima argumen tanggal sama sekali.
+    expect(repo.getPmComplianceCounts).toHaveBeenCalledWith();
+    expect(repo.getEquipmentCountByArea).toHaveBeenCalledWith();
+  });
+
+  it('tanpa from/to (default) tetap jalan seperti semula — backward compatible', async () => {
+    const repo = buildRepository({});
+    const service = new DashboardService(repo as any);
+
+    await service.getCharts();
+
+    expect(repo.getMaintenanceCountByArea).toHaveBeenCalledWith(undefined, undefined);
+    expect(repo.getPmExecutionCountByArea).toHaveBeenCalledWith(undefined, undefined);
+  });
 });
 
 // Fase 4 (30 Nov 2026): maintenanceByMonth dipecah jadi 2 angka terpisah per bulan

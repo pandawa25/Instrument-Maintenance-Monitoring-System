@@ -171,7 +171,18 @@ export class DashboardService {
     return this.repository.getSummaryCounts();
   }
 
-  async getCharts() {
+  // `from`/`to` opsional — ikut DateRangePicker di Dashboard, hanya memengaruhi chart
+  // berbasis KEJADIAN (Maintenance by Area, Failure Category). PM Compliance & Sebaran
+  // Equipment SENGAJA tidak ikut: keduanya snapshot kondisi saat ini (status PM yang
+  // belum/sedang/sudah dikerjakan, populasi equipment aktif), bukan aktivitas dalam
+  // periode — memfilternya pakai tanggal justru akan salah makna (mis. equipment yang
+  // dipasang tahun lalu "hilang" dari Sebaran Equipment kalau difilter bulan ini).
+  // `source` (Semua/Corrective/Preventive) hanya memengaruhi breakdown Maintenance by
+  // Area, konsisten dengan toggle yang sama di TrendChart tab Aktivitas Maintenance.
+  async getCharts(from?: Date, to?: Date, source: TrendSource = 'all') {
+    const includeCorrective = source !== 'preventive';
+    const includePreventive = source !== 'corrective';
+
     const [
       correctiveByArea,
       pmByArea,
@@ -183,9 +194,9 @@ export class DashboardService {
       equipmentByStatus,
       equipmentByCriticality,
     ] = await Promise.all([
-      this.repository.getMaintenanceCountByArea(),
-      this.repository.getPmExecutionCountByArea(),
-      this.repository.getMaintenanceCountByFailureCategory(),
+      includeCorrective ? this.repository.getMaintenanceCountByArea(from, to) : Promise.resolve([]),
+      includePreventive ? this.repository.getPmExecutionCountByArea(from, to) : Promise.resolve([]),
+      this.repository.getMaintenanceCountByFailureCategory(from, to),
       this.repository.getPmComplianceCounts(),
       this.getMaintenanceTrend(),
       this.repository.getEquipmentCountByArea(),
