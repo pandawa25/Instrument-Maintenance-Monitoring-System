@@ -74,7 +74,13 @@ enum FailureCategory {
 }
 
 // Gejala kegagalan (BAGAIMANA gagalnya terlihat) — field opsional di Corrective Maintenance,
-// melengkapi FailureCategory (BAGIAN/disiplin mana). Sengaja pendek agar mudah diisi.
+// melengkapi FailureCategory (BAGIAN/disiplin mana). Daftar di frontend (lihat
+// features/maintenance/utils/failure.ts: FAILURE_MODE_BY_CATEGORY) MEMFILTER pilihan
+// ini per FailureCategory yang dipilih — mis. Control System cuma menampilkan
+// IO_CPU_FAULT/POWER_SUPPLY_FAULT/dst, bukan LEAKAGE/STUCK yang tidak relevan.
+// 8 nilai terakhir (30 Nov 2026) ditambah setelah riset ISO 14224, NAMUR NE 107, dan
+// data kegagalan PLC/DCS industri — sebelumnya daftar ini cuma mencakup gejala fisik
+// instrumen lapangan, tidak ada yang cocok utk kegagalan Electrical/Control System.
 enum FailureMode {
   NO_OUTPUT // tidak ada output / sinyal hilang
   ERRATIC // output tidak stabil
@@ -84,6 +90,14 @@ enum FailureMode {
   PLUGGED // tersumbat
   SPURIOUS // alarm / trip palsu
   COMMUNICATION_LOSS // komunikasi putus
+  POWER_SUPPLY_FAULT // catu daya hilang / tidak stabil
+  SHORT_OPEN_CIRCUIT // hubung singkat / rangkaian putus
+  GROUNDING_FAULT // grounding / isolasi bermasalah
+  OVERHEATING // panas berlebih
+  EMI_INTERFERENCE // gangguan elektromagnetik (EMI/RFI)
+  IO_CPU_FAULT // I/O card / CPU controller rusak (PLC/DCS/SIS)
+  SOFTWARE_LOGIC_ERROR // bug logic / program / parameter corrupt
+  WEAR_CORROSION // aus / korosi (bagian mekanik)
   OTHER
 }
 

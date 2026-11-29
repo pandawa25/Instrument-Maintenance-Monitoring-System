@@ -18,7 +18,7 @@ import { getErrorMessage } from '@/lib/axios';
 import { getSelectableStatuses, MAINTENANCE_STATUS_LABELS } from '../utils/maintenance-status.util';
 import { useWorkOrderDropdown } from '@/features/work-orders/hooks/use-work-orders';
 import { LIFECYCLE_STAGE_LABEL } from '@/features/work-orders/types/work-order.types';
-import { FAILURE_CATEGORY_OPTIONS, FAILURE_MODE_OPTIONS } from '../utils/failure';
+import { FAILURE_CATEGORY_OPTIONS, getFailureModeOptionsForCategory } from '../utils/failure';
 
 const EMPTY_FORM: MaintenanceFormValues = {
   spkNumber: '',
@@ -282,13 +282,15 @@ export function MaintenanceForm({ maintenance, onSuccess, onCancel }: Props) {
           onChange={(e) => setForm({ ...form, failureMode: e.target.value as MaintenanceFormValues['failureMode'] })}
         >
           <option value="">Gejala kegagalan...</option>
-          {FAILURE_MODE_OPTIONS.map((o) => (
+          {getFailureModeOptionsForCategory(form.failureCategory, form.failureMode).map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
         </Select>
-        <p className="mt-1 text-xs text-text-muted">Bagaimana kegagalannya terlihat.</p>
+        <p className="mt-1 text-xs text-text-muted">
+          Bagaimana kegagalannya terlihat. Pilihan menyesuaikan Failure Category di atas.
+        </p>
       </div>
 
       <div>

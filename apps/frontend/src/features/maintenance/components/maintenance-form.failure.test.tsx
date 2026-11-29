@@ -84,4 +84,34 @@ describe('MaintenanceForm — Failure Category & Failure Mode', () => {
     await waitFor(() => expect(updateAsync).toHaveBeenCalled());
     expect(updateAsync.mock.calls[0][0].payload.failureMode).toBe('DRIFT');
   });
+
+  it('Failure Mode menyempit sesuai Failure Category (Control System tidak menampilkan Bocor/Stuck)', async () => {
+    const user = userEvent.setup();
+    render(<MaintenanceForm onSuccess={() => {}} onCancel={() => {}} />);
+    await user.selectOptions(screen.getByLabelText('Failure Category'), 'CONTROL_SYSTEM');
+
+    expect(screen.getByRole('option', { name: 'I/O card / CPU controller rusak' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Power supply / catu daya bermasalah' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Bocor' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Stuck / tidak bergerak' })).not.toBeInTheDocument();
+  });
+
+  it('Failure Mode Electrical menampilkan mode baru yang relevan', async () => {
+    const user = userEvent.setup();
+    render(<MaintenanceForm onSuccess={() => {}} onCancel={() => {}} />);
+    await user.selectOptions(screen.getByLabelText('Failure Category'), 'ELECTRICAL');
+
+    expect(screen.getByRole('option', { name: 'Hubung singkat / rangkaian putus' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Grounding / isolasi bermasalah' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Aus / korosi' })).not.toBeInTheDocument();
+  });
+
+  it('edit data lama (MECHANICAL + Drift, di luar mapping baru): nilai lama tetap tampil & tidak hilang', async () => {
+    render(<MaintenanceForm maintenance={existing} onSuccess={() => {}} onCancel={() => {}} />);
+    await waitFor(() => expect((screen.getByLabelText(/Failure Mode/) as HTMLSelectElement).value).toBe('DRIFT'));
+    // MECHANICAL mapping baru tidak termasuk DRIFT, tapi nilai existing harus tetap ada sbg opsi
+    expect(screen.getByRole('option', { name: 'Drift / di luar toleransi' })).toBeInTheDocument();
+    // mode lain yang memang masuk mapping MECHANICAL tetap tersedia
+    expect(screen.getByRole('option', { name: 'Aus / korosi' })).toBeInTheDocument();
+  });
 });
