@@ -43,9 +43,34 @@ export class PmPeriodExecutionsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   private buildFlatWhere(query: QueryPmPeriodExecutionDto): Prisma.PmPeriodExecutionWhereInput {
+    // pmProgramWhere & pmPeriodWhere dibangun penuh sebagai variabel bertipe EKSPLISIT
+    // dulu, baru di-assign SEKALI ke where.pmPeriod di bawah — bukan mereassign
+    // where.pmPeriod berkali-kali dengan literal berbeda-beda seperti sebelumnya.
+    // Root cause build gagal di Railway: where.pmPeriod punya tipe union Prisma
+    // (Prisma.PmPeriodRelationFilter | Prisma.PmPeriodWhereInput | undefined), dan
+    // reassignment bertahap ke field union itu bikin TypeScript strict (tsc asli,
+    // beda dari ts-jest transpile-only yang dipakai Jest) menolak shape literalnya.
+    const pmProgramWhere: Prisma.PmProgramWhereInput = { deletedAt: null };
+    if (query.pmProgramId) {
+      pmProgramWhere.id = query.pmProgramId;
+    }
+    if (query.vendorId) {
+      pmProgramWhere.vendorId = query.vendorId;
+    }
+
+    const pmPeriodWhere: Prisma.PmPeriodWhereInput = { deletedAt: null, pmProgram: pmProgramWhere };
+    if (query.dateFrom || query.dateTo) {
+      if (query.dateField !== 'executionDate') {
+        pmPeriodWhere.plannedDate = {
+          gte: query.dateFrom ? new Date(query.dateFrom) : undefined,
+          lte: query.dateTo ? new Date(query.dateTo) : undefined,
+        };
+      }
+    }
+
     const where: Prisma.PmPeriodExecutionWhereInput = {
       deletedAt: null,
-      pmPeriod: { deletedAt: null, pmProgram: { deletedAt: null } },
+      pmPeriod: pmPeriodWhere,
     };
 
     if (query.equipmentId) {
@@ -60,27 +85,11 @@ export class PmPeriodExecutionsRepository {
       where.status = query.status;
     }
 
-    if (query.pmProgramId || query.vendorId) {
-      where.pmPeriod = {
-        ...where.pmPeriod,
-        pmProgram: {
-          ...(where.pmPeriod as Prisma.PmPeriodWhereInput).pmProgram,
-          ...(query.pmProgramId ? { id: query.pmProgramId } : {}),
-          ...(query.vendorId ? { vendorId: query.vendorId } : {}),
-        },
-      };
-    }
-
-    if (query.dateFrom || query.dateTo) {
-      const range = {
+    if (query.dateField === 'executionDate' && (query.dateFrom || query.dateTo)) {
+      where.executionDate = {
         gte: query.dateFrom ? new Date(query.dateFrom) : undefined,
         lte: query.dateTo ? new Date(query.dateTo) : undefined,
       };
-      if (query.dateField === 'executionDate') {
-        where.executionDate = range;
-      } else {
-        where.pmPeriod = { ...where.pmPeriod, plannedDate: range };
-      }
     }
 
     if (query.search) {
