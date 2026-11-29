@@ -1,10 +1,43 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PmPeriodExecutionsRepository } from './pm-period-executions.repository';
 import { UpdatePmPeriodExecutionDto } from './dto/update-pm-period-execution.dto';
+import { QueryPmPeriodExecutionDto } from './dto/query-pm-period-execution.dto';
+import { buildPaginationMeta, PaginatedResult } from '../../common/dto/pagination-query.dto';
 
 @Injectable()
 export class PmPeriodExecutionsService {
   constructor(private readonly repository: PmPeriodExecutionsRepository) {}
+
+  private toListItem(row: any) {
+    return {
+      id: row.id,
+      equipment: {
+        id: row.equipment.id,
+        tagNumber: row.equipment.tagNumber,
+        service: row.equipment.service,
+        area: row.equipment.area,
+      },
+      pmPeriod: {
+        id: row.pmPeriod.id,
+        periodNumber: row.pmPeriod.periodNumber,
+        plannedDate: row.pmPeriod.plannedDate,
+      },
+      pmProgram: { id: row.pmPeriod.pmProgram.id, name: row.pmPeriod.pmProgram.name },
+      vendor: row.pmPeriod.pmProgram.vendor,
+      executionDate: row.executionDate,
+      result: row.result,
+      vendorPersonnel: row.vendorPersonnel,
+      status: row.status,
+      isHighlighted: row.isHighlighted,
+    };
+  }
+
+  /** List flat "Aktivitas PM" lintas program/vendor/periode — lihat QueryPmPeriodExecutionDto. */
+  async findAll(query: QueryPmPeriodExecutionDto): Promise<PaginatedResult<unknown>> {
+    const { rows, total } = await this.repository.findMany(query);
+    const data = rows.map((row: any) => this.toListItem(row));
+    return { data, meta: buildPaginationMeta(query.page, query.limit, total) };
+  }
 
   private toDetail(row: any) {
     return {

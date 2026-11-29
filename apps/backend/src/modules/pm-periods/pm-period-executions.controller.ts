@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PermissionModule } from '@prisma/client';
 import { PmPeriodExecutionsService } from './pm-period-executions.service';
 import { UpdatePmPeriodExecutionDto } from './dto/update-pm-period-execution.dto';
+import { QueryPmPeriodExecutionDto } from './dto/query-pm-period-execution.dto';
 import { ToggleHighlightDto } from '../../common/dto/toggle-highlight.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
@@ -19,6 +20,16 @@ import { ParseUuidPipe } from '../../common/pipes/parse-uuid.pipe';
 @Controller('pm-period-executions')
 export class PmPeriodExecutionsController {
   constructor(private readonly service: PmPeriodExecutionsService) {}
+
+  // Route statis ("" di sini, "GET /pm-period-executions") WAJIB didaftarkan sebelum
+  // ":id" di bawah — kalau tidak, Nest akan cocokkan salah (lihat catatan yang sama di
+  // MaintenanceController untuk "dashboard/*"/"export").
+  @Get()
+  @RequirePermission(PermissionModule.PM_EXECUTION, 'view')
+  @ApiOperation({ summary: 'List flat "Aktivitas PM" lintas program/vendor/periode — filter tanggal/area/vendor/status, pagination' })
+  findAll(@Query() query: QueryPmPeriodExecutionDto) {
+    return this.service.findAll(query);
+  }
 
   @Get(':id')
   @RequirePermission(PermissionModule.PM_EXECUTION, 'view')

@@ -7,9 +7,29 @@ function build(currentStatus: string) {
   const repository = {
     findById: jest.fn().mockResolvedValue({ id: EXEC_ID, status: currentStatus, checklistResults: [] }),
     setHighlighted: jest.fn().mockResolvedValue({ id: EXEC_ID, status: currentStatus, checklistResults: [] }),
+    findMany: jest.fn().mockResolvedValue({ rows: [], total: 0 }),
   };
   const service = new PmPeriodExecutionsService(repository as any);
   return { service, repository };
+}
+
+function executionRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'exec-1',
+    equipment: { id: 'eq-1', tagNumber: 'PT-001', service: 'Pressure', area: { id: 'area-1', areaCode: 'AR-01', areaName: 'Area 1' } },
+    pmPeriod: {
+      id: 'period-1',
+      periodNumber: 3,
+      plannedDate: new Date('2026-12-01'),
+      pmProgram: { id: 'program-1', name: 'PM FGDS', vendor: { id: 'vendor-1', name: 'PT Vendor' } },
+    },
+    executionDate: null,
+    result: null,
+    vendorPersonnel: null,
+    status: 'PENDING',
+    isHighlighted: false,
+    ...overrides,
+  };
 }
 
 describe('PmPeriodExecutionsService.setHighlighted — fitur Highlight Pekerjaan', () => {
@@ -49,5 +69,39 @@ describe('PmPeriodExecutionsService.setHighlighted — fitur Highlight Pekerjaan
     await service.setHighlighted(EXEC_ID, true);
 
     expect(repository.setHighlighted).toHaveBeenCalledWith(EXEC_ID, true);
+  });
+});
+
+describe('PmPeriodExecutionsService.findAll — list flat Aktivitas PM', () => {
+  it('memetakan row repository ke bentuk list item (equipment+area, pmPeriod, pmProgram, vendor)', async () => {
+    const { service, repository } = build('PENDING');
+    repository.findMany.mockResolvedValue({ rows: [executionRow()], total: 1 });
+
+    const result = await service.findAll({ page: 1, limit: 20 } as any);
+
+    expect(result.data).toEqual([
+      {
+        id: 'exec-1',
+        equipment: { id: 'eq-1', tagNumber: 'PT-001', service: 'Pressure', area: { id: 'area-1', areaCode: 'AR-01', areaName: 'Area 1' } },
+        pmPeriod: { id: 'period-1', periodNumber: 3, plannedDate: new Date('2026-12-01') },
+        pmProgram: { id: 'program-1', name: 'PM FGDS' },
+        vendor: { id: 'vendor-1', name: 'PT Vendor' },
+        executionDate: null,
+        result: null,
+        vendorPersonnel: null,
+        status: 'PENDING',
+        isHighlighted: false,
+      },
+    ]);
+    expect(result.meta).toEqual({ page: 1, limit: 20, total: 1, totalPages: 1 });
+  });
+
+  it('meneruskan query apa adanya ke repository.findMany', async () => {
+    const { service, repository } = build('PENDING');
+    const query = { page: 2, limit: 10, areaId: 'area-1', status: 'IN_PROGRESS' } as any;
+
+    await service.findAll(query);
+
+    expect(repository.findMany).toHaveBeenCalledWith(query);
   });
 });
