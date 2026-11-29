@@ -517,12 +517,8 @@ export class DashboardService {
     const includePreventive = source !== 'corrective';
 
     switch (metric) {
-      // "Total/Open/Completed" = Corrective + Preventive digabung (keduanya sama-sama
-      // "kegiatan maintenance"), kecuali source memfilter ke salah satunya saja.
-      // "In Progress" sengaja CM-only (lihat case terpisah di bawah) karena
-      // PmPeriodExecution cuma punya 2 status (PENDING/COMPLETED) — tidak ada state
-      // "sedang dikerjakan" di level eksekusi PM untuk dipetakan ke sini; kalau source
-      // = 'preventive', metric ini jadi kosong semua (0) — itu memang bukan bug.
+      // "Total/Open/In Progress/Completed" = Corrective + Preventive digabung (keduanya
+      // sama-sama "kegiatan maintenance"), kecuali source memfilter ke salah satunya saja.
       case 'maintenance_total': {
         const [cmRows, pmRows] = await Promise.all([
           includeCorrective ? this.repository.getMaintenanceDatesInRange(from, to) : Promise.resolve([]),
@@ -545,10 +541,16 @@ export class DashboardService {
       }
 
       case 'maintenance_in_progress': {
-        if (includeCorrective) {
-          const rows = await this.repository.getMaintenanceDatesInRange(from, to, 'IN_PROGRESS');
-          rows.forEach((r) => bump(r.maintenanceDate));
-        }
+        // Sebelum 29 Nov 2026 metric ini CM-only — PmPeriodExecution waktu itu cuma punya
+        // PENDING/COMPLETED, tidak ada state "sedang dikerjakan" di level eksekusi PM.
+        // Sejak PmExecutionStatus.IN_PROGRESS ditambahkan (Fase 1), PM ikut digabung di
+        // sini juga, konsisten dengan maintenance_total/open/completed di atas & di bawah.
+        const [cmRows, pmRows] = await Promise.all([
+          includeCorrective ? this.repository.getMaintenanceDatesInRange(from, to, 'IN_PROGRESS') : Promise.resolve([]),
+          includePreventive ? this.repository.getPmExecutionDatesInRange(from, to, 'IN_PROGRESS') : Promise.resolve([]),
+        ]);
+        cmRows.forEach((r) => bump(r.maintenanceDate));
+        pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
         break;
       }
 

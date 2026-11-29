@@ -361,14 +361,21 @@ describe('DashboardService.getTrend — gabungan Corrective + Preventive', () =>
     expect(repo.getPmExecutionDatesInRange).toHaveBeenCalledWith(from, to, 'COMPLETED');
   });
 
-  it('maintenance_in_progress tetap CM-only (PM tidak punya status in-progress)', async () => {
-    const repo = buildRepository({});
+  // Sebelum 29 Nov 2026 metric ini CM-only (PmPeriodExecution waktu itu belum punya status
+  // IN_PROGRESS). Sejak Fase 1 (status IN_PROGRESS ditambahkan), PM ikut digabung di sini
+  // juga — konsisten dengan maintenance_total/open/completed.
+  it('maintenance_in_progress = CM status IN_PROGRESS + PM status IN_PROGRESS', async () => {
+    const repo = buildRepository({
+      maintenanceDatesInRange: [{ maintenanceDate: new Date('2026-11-10') }],
+      pmExecutionDatesInRange: [{ pmPeriod: { plannedDate: new Date('2026-11-10') } }],
+    });
     const service = new DashboardService(repo as any);
 
-    await service.getTrend('maintenance_in_progress', from, to);
+    const points = await service.getTrend('maintenance_in_progress', from, to);
 
     expect(repo.getMaintenanceDatesInRange).toHaveBeenCalledWith(from, to, 'IN_PROGRESS');
-    expect(repo.getPmExecutionDatesInRange).not.toHaveBeenCalled();
+    expect(repo.getPmExecutionDatesInRange).toHaveBeenCalledWith(from, to, 'IN_PROGRESS');
+    expect(points.find((p) => p.date === '2026-11-10')?.value).toBe(2); // 1 CM + 1 PM
   });
 
   it('source=corrective -> skip query PM sama sekali', async () => {
@@ -383,7 +390,7 @@ describe('DashboardService.getTrend — gabungan Corrective + Preventive', () =>
     expect(repo.getPmExecutionDatesInRange).not.toHaveBeenCalled();
   });
 
-  it('source=preventive -> skip query CM sama sekali, maintenance_in_progress jadi 0 semua', async () => {
+  it('source=preventive -> skip query CM sama sekali (termasuk utk maintenance_in_progress)', async () => {
     const repo = buildRepository({
       pmExecutionDatesInRange: [{ pmPeriod: { plannedDate: new Date('2026-11-12') } }],
     });
@@ -394,7 +401,7 @@ describe('DashboardService.getTrend — gabungan Corrective + Preventive', () =>
     expect(repo.getMaintenanceDatesInRange).not.toHaveBeenCalled();
 
     const inProgressPoints = await service.getTrend('maintenance_in_progress', from, to, 'preventive');
-    expect(inProgressPoints.every((p) => p.value === 0)).toBe(true);
+    expect(inProgressPoints.find((p) => p.date === '2026-11-12')?.value).toBe(1); // PM IN_PROGRESS ikut terhitung
     expect(repo.getMaintenanceDatesInRange).not.toHaveBeenCalled();
   });
 });
