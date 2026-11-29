@@ -11,6 +11,7 @@ function buildRepository(opts: {
   pmExecutionDatesInRange?: any[];
   maintenanceCountByArea?: any[];
   pmExecutionCountByArea?: any[];
+  pmExecutionDatesLastMonths?: any[];
 }) {
   return {
     getFailuresInPeriod: jest.fn().mockResolvedValue(opts.failures ?? []),
@@ -24,6 +25,7 @@ function buildRepository(opts: {
     getMaintenanceCountByFailureCategory: jest.fn().mockResolvedValue([]),
     getPmComplianceCounts: jest.fn().mockResolvedValue({ completed: 0, inProgress: 0, pendingExecutions: [] }),
     getMaintenanceDatesLastMonths: jest.fn().mockResolvedValue([]),
+    getPmExecutionDatesLastMonths: jest.fn().mockResolvedValue(opts.pmExecutionDatesLastMonths ?? []),
     getEquipmentCountByArea: jest.fn().mockResolvedValue([]),
     getEquipmentCountByType: jest.fn().mockResolvedValue([]),
     getEquipmentCountByStatus: jest.fn().mockResolvedValue([]),
@@ -418,6 +420,42 @@ describe('DashboardService.getCharts — Maintenance by Area gabungan Corrective
       { areaCode: 'AR-02', areaName: 'Area 2', count: 2 }, // CM-only
       { areaCode: 'AR-03', areaName: 'Area 3', count: 1 }, // PM-only
     ]);
+  });
+});
+
+// Fase 4 (30 Nov 2026): maintenanceByMonth dipecah jadi 2 angka terpisah per bulan
+// (correctiveCount/preventiveCount, sebelumnya 1 angka "count" gabungan) supaya chart
+// trend bisa menggambar 2 line berbeda warna. PM dihitung dari executionDate (tanggal
+// AKTUAL equipment dikerjakan), bukan pmPeriod.plannedDate.
+describe('DashboardService.getCharts — maintenanceByMonth terpisah Corrective/Preventive', () => {
+  it('correctiveCount dari maintenanceDate, preventiveCount dari executionDate (bulan berjalan)', async () => {
+    const now = new Date();
+    const thisMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const repo = buildRepository({});
+    (repo.getMaintenanceDatesLastMonths as jest.Mock).mockResolvedValue([
+      { maintenanceDate: now },
+      { maintenanceDate: now },
+    ]);
+    (repo.getPmExecutionDatesLastMonths as jest.Mock).mockResolvedValue([{ executionDate: now }]);
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getCharts();
+
+    const bucket = result.maintenanceByMonth.find((m) => m.month === thisMonthKey);
+    expect(bucket).toEqual({ month: thisMonthKey, correctiveCount: 2, preventiveCount: 1 });
+    // 12 bulan terakhir, zero-fill — bulan lain tetap 0, bukan hilang dari array.
+    expect(result.maintenanceByMonth).toHaveLength(12);
+    expect(result.maintenanceByMonth.every((m) => m.correctiveCount >= 0 && m.preventiveCount >= 0)).toBe(true);
+  });
+
+  it('PM yang masih PENDING (executionDate null) tidak ikut terhitung di bulan manapun', async () => {
+    const repo = buildRepository({});
+    (repo.getPmExecutionDatesLastMonths as jest.Mock).mockResolvedValue([{ executionDate: null }]);
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getCharts();
+
+    expect(result.maintenanceByMonth.reduce((sum, m) => sum + m.preventiveCount, 0)).toBe(0);
   });
 });
 

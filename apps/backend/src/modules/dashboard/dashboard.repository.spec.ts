@@ -36,6 +36,20 @@ describe('DashboardRepository.getPmComplianceCounts', () => {
   });
 });
 
+describe('DashboardRepository.getPmExecutionDatesLastMonths', () => {
+  it('filter pakai executionDate (bukan pmPeriod.plannedDate) — Fase 4, 30 Nov 2026', async () => {
+    const { repository, prisma } = buildRepository();
+    const since = new Date('2026-01-01');
+
+    await repository.getPmExecutionDatesLastMonths(since);
+
+    expect(prisma.pmPeriodExecution.findMany).toHaveBeenCalledWith({
+      where: { deletedAt: null, executionDate: { gte: since } },
+      select: { executionDate: true },
+    });
+  });
+});
+
 describe('DashboardRepository.getPmExecutionsInPeriod', () => {
   it('query mengecualikan status CANCELLED (status: { not: "CANCELLED" })', async () => {
     const { repository, prisma } = buildRepository();

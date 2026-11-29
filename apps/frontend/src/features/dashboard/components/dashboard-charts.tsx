@@ -3,6 +3,8 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Line,
+  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -39,25 +41,35 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
   );
 }
 
+const TREND_SERIES_LABEL: Record<'correctiveCount' | 'preventiveCount', string> = {
+  correctiveCount: 'Corrective',
+  preventiveCount: 'Preventive',
+};
+
 export function MaintenanceTrendChart({ data, isLoading }: { data?: MaintenanceByMonth[]; isLoading: boolean }) {
   const colors = useChartColors();
 
   return (
-    <ChartCard title="Corrective Maintenance per Bulan (12 Bulan Terakhir)">
+    <ChartCard title="Corrective vs Preventive Maintenance per Bulan (12 Bulan Terakhir)">
       {isLoading || !data ? (
         <ChartSkeleton />
       ) : (
         <ResponsiveContainer width="100%" height={260}>
-          <BarChart data={data.map((d) => ({ ...d, label: monthLabel(d.month) }))}>
+          <LineChart data={data.map((d) => ({ ...d, label: monthLabel(d.month) }))}>
             <CartesianGrid strokeDasharray="3 3" stroke={colors.border} vertical={false} />
             <XAxis dataKey="label" tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={{ stroke: colors.border }} tickLine={false} />
             <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={false} tickLine={false} width={28} />
             <Tooltip
               contentStyle={{ borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 12, background: 'hsl(var(--surface))', color: 'hsl(var(--text))' }}
-              formatter={(value: number) => [value, 'Maintenance']}
+              formatter={(value: number, name: string) => [value, TREND_SERIES_LABEL[name as 'correctiveCount' | 'preventiveCount'] ?? name]}
             />
-            <Bar dataKey="count" fill={colors.primary} radius={[4, 4, 0, 0]} maxBarSize={28} />
-          </BarChart>
+            <Legend
+              wrapperStyle={{ fontSize: 12, color: colors.text }}
+              formatter={(value: string) => TREND_SERIES_LABEL[value as 'correctiveCount' | 'preventiveCount'] ?? value}
+            />
+            <Line type="monotone" dataKey="correctiveCount" name="correctiveCount" stroke={colors.primary} strokeWidth={2} dot={false} />
+            <Line type="monotone" dataKey="preventiveCount" name="preventiveCount" stroke={colors.pm} strokeWidth={2} dot={false} />
+          </LineChart>
         </ResponsiveContainer>
       )}
     </ChartCard>

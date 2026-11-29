@@ -25,6 +25,10 @@ export function useChartColors() {
     >;
     return {
       ...colors,
+      // Oranye tetap (bukan dari CSS variable) — dipakai khusus utk line Preventive
+      // Maintenance di MaintenanceTrendChart, supaya beda jelas dari --warning (amber,
+      // dipakai status lain spt STANDBY/Pending) walau kedua warna sekilas mirip.
+      pm: '#F97316',
       categoryPalette: [colors.primary, colors.secondary, colors.warning, colors.danger, colors.success, '#7C3AED', '#0D9488'],
     };
   }, [theme]);

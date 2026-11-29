@@ -248,28 +248,51 @@ export class DashboardService {
     return Array.from(merged.values()).sort((x, y) => y.count - x.count);
   }
 
+  // Line terpisah CM vs PM (bukan digabung jadi 1 angka "count" seperti sebelumnya) —
+  // supaya pola Corrective (reaktif, biasanya naik-turun tidak terduga) dan Preventive
+  // (lebih terjadwal/rutin) kelihatan jelas bedanya di 1 chart yang sama. PM dihitung dari
+  // executionDate per equipment (lihat getPmExecutionDatesLastMonths), bukan dari
+  // pmPeriod.plannedDate.
   private async getMaintenanceTrend() {
     const since = new Date();
     since.setDate(1);
     since.setHours(0, 0, 0, 0);
     since.setMonth(since.getMonth() - (TREND_MONTHS - 1));
 
-    const rows = await this.repository.getMaintenanceDatesLastMonths(since);
+    const [cmRows, pmRows] = await Promise.all([
+      this.repository.getMaintenanceDatesLastMonths(since),
+      this.repository.getPmExecutionDatesLastMonths(since),
+    ]);
 
     // Zero-fill supaya bulan tanpa data tetap muncul di chart (bukan "loncat").
-    const buckets = new Map<string, number>();
+    const correctiveBuckets = new Map<string, number>();
+    const preventiveBuckets = new Map<string, number>();
     for (let i = 0; i < TREND_MONTHS; i++) {
-      const d = new Date(since.getFullYear(), since.getMonth() + i, 1);
-      buckets.set(monthKey(d), 0);
+      const key = monthKey(new Date(since.getFullYear(), since.getMonth() + i, 1));
+      correctiveBuckets.set(key, 0);
+      preventiveBuckets.set(key, 0);
     }
-    for (const row of rows) {
+    for (const row of cmRows) {
       const key = monthKey(row.maintenanceDate);
-      if (buckets.has(key)) {
-        buckets.set(key, (buckets.get(key) ?? 0) + 1);
+      if (correctiveBuckets.has(key)) {
+        correctiveBuckets.set(key, (correctiveBuckets.get(key) ?? 0) + 1);
+      }
+    }
+    for (const row of pmRows) {
+      // executionDate dijamin non-null oleh where-clause repository (gte: since pada
+      // kolom nullable otomatis mengecualikan NULL), tapi tetap jaga-jaga di sini.
+      if (!row.executionDate) continue;
+      const key = monthKey(row.executionDate);
+      if (preventiveBuckets.has(key)) {
+        preventiveBuckets.set(key, (preventiveBuckets.get(key) ?? 0) + 1);
       }
     }
 
-    return Array.from(buckets.entries()).map(([month, count]) => ({ month, count }));
+    return Array.from(correctiveBuckets.keys()).map((month) => ({
+      month,
+      correctiveCount: correctiveBuckets.get(month) ?? 0,
+      preventiveCount: preventiveBuckets.get(month) ?? 0,
+    }));
   }
 
   async getKpi(months?: number) {

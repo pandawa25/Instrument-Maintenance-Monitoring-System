@@ -9,7 +9,12 @@ export interface DashboardSummary {
 
 export interface MaintenanceByMonth {
   month: string; // 'YYYY-MM'
-  count: number;
+  // Dipisah jadi 2 angka (Fase 4, 30 Nov 2026) supaya chart bisa menggambar 2 line
+  // terpisah — preventiveCount dihitung dari executionDate (tanggal AKTUAL equipment
+  // dikerjakan), BUKAN dari pmPeriod.plannedDate (tanggal rencana, sama untuk semua
+  // equipment dalam 1 periode).
+  correctiveCount: number;
+  preventiveCount: number;
 }
 
 export interface MaintenanceByArea {

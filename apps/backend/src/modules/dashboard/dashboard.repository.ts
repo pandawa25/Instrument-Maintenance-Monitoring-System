@@ -53,6 +53,22 @@ export class DashboardRepository {
     });
   }
 
+  // Tren PM 12 bulan terakhir — PASANGAN getMaintenanceDatesLastMonths di atas, tapi pakai
+  // executionDate (tanggal AKTUAL equipment itu dikerjakan), BUKAN pmPeriod.plannedDate
+  // (tanggal rencana yang sama untuk SEMUA equipment dalam 1 periode). Kalau pakai
+  // plannedDate, 1 periode dengan 50 equipment akan muncul sebagai "50 kejadian di tanggal
+  // yang sama" meski pengerjaannya nyatanya menyebar beberapa hari — menyesatkan untuk
+  // tren bulanan yang tujuannya melihat aktivitas PM riil per equipment, bulan ke bulan.
+  // Konsekuensi: eksekusi yang masih PENDING (executionDate null) otomatis tidak ikut
+  // dihitung di bulan manapun sampai benar-benar dikerjakan — ini memang perilaku yang
+  // diinginkan, bukan bug (PENDING belum punya "kapan terjadi").
+  async getPmExecutionDatesLastMonths(since: Date) {
+    return this.prisma.pmPeriodExecution.findMany({
+      where: { deletedAt: null, executionDate: { gte: since } },
+      select: { executionDate: true },
+    });
+  }
+
   async getMaintenanceCountByArea() {
     const grouped = await this.prisma.correctiveMaintenance.groupBy({
       by: ['areaId'],
