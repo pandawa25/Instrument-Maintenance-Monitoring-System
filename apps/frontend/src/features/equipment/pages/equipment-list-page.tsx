@@ -18,6 +18,7 @@ import { EquipmentBulkUploadDialog } from '../components/equipment-bulk-upload-d
 import { EquipmentBulkEditDialog } from '../components/equipment-bulk-edit-dialog';
 import { EquipmentRollbackDialog } from '../components/equipment-rollback-dialog';
 import { EquipmentSummaryCards } from '../components/equipment-summary-cards';
+import { EquipmentStatusTabs } from '../components/equipment-status-tabs';
 import { usePermission, useAuthStore } from '@/store/auth.store';
 import type { Equipment, EquipmentQueryParams } from '../types/equipment.types';
 import { useQueryParamsState } from '@/lib/use-query-params-state';
@@ -155,6 +156,12 @@ export function EquipmentListPage() {
       <EquipmentSummaryCards counts={statusCounts} isLoading={countsLoading} />
 
       <Card>
+        <EquipmentStatusTabs
+          value={params.status ?? ''}
+          counts={statusCounts}
+          onChange={(status) => setParams((p) => ({ ...p, status, page: 1 }))}
+        />
+
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
           <SearchInput
             value={params.search ?? ''}
@@ -197,19 +204,6 @@ export function EquipmentListPage() {
               </option>
             ))}
           </Select>
-          <Select
-            className="w-40"
-            value={params.status}
-            onChange={(e) =>
-              setParams((p) => ({ ...p, status: e.target.value as EquipmentQueryParams['status'], page: 1 }))
-            }
-          >
-            <option value="">Semua Status</option>
-            <option value="ACTIVE">Active</option>
-            <option value="STANDBY">Standby</option>
-            <option value="OUT_OF_SERVICE">Out Of Service</option>
-          </Select>
-
           <Button
             variant="outline"
             onClick={() => setShowMoreFilter((v) => !v)}
