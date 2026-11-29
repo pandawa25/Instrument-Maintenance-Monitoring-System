@@ -25,7 +25,6 @@ import {
   EquipmentByTypeChart,
   MaintenanceByAreaChart,
   MaintenanceByCategoryChart,
-  MaintenanceTrendChart,
   PmComplianceChart,
 } from '../components/dashboard-charts';
 import { LatestMaintenanceTable, UpcomingPmList } from '../components/dashboard-recent';
@@ -104,10 +103,6 @@ export function DashboardPage() {
       <TabPanel active={tab === 'maintenance'}>
         <div className="space-y-4">
           <TabOverviewSection cards={MAINTENANCE_CARDS} chartTitle="Grafik Performa Maintenance" range={range} withSourceFilter />
-
-          {/* Overview 12 bulan CM vs PM (beda dari TrendChart di atas yg per-hari/1 metric) —
-              sebelumnya komponen ini sudah dibuat tapi belum pernah dirender di halaman manapun. */}
-          <MaintenanceTrendChart data={charts?.maintenanceByMonth} isLoading={chartsLoading} />
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <MaintenanceByAreaChart data={charts?.maintenanceByArea} isLoading={chartsLoading} />

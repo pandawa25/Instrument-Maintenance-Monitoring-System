@@ -3,8 +3,6 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Line,
-  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -20,17 +18,11 @@ import type {
   EquipmentByType,
   MaintenanceByArea,
   MaintenanceByFailureCategory,
-  MaintenanceByMonth,
   PmCompliance,
 } from '../types/dashboard.types';
 import { useChartColors } from '../hooks/use-chart-colors';
 import { Card } from '@/components/ui/card';
 import { FAILURE_CATEGORY_LABEL } from '@/features/maintenance/utils/failure';
-
-function monthLabel(monthKey: string): string {
-  const [year, month] = monthKey.split('-').map(Number);
-  return new Date(year, month - 1, 1).toLocaleDateString('id-ID', { month: 'short', year: '2-digit' });
-}
 
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -38,41 +30,6 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
       <h3 className="mb-3 text-sm font-semibold text-text">{title}</h3>
       {children}
     </Card>
-  );
-}
-
-const TREND_SERIES_LABEL: Record<'correctiveCount' | 'preventiveCount', string> = {
-  correctiveCount: 'Corrective',
-  preventiveCount: 'Preventive',
-};
-
-export function MaintenanceTrendChart({ data, isLoading }: { data?: MaintenanceByMonth[]; isLoading: boolean }) {
-  const colors = useChartColors();
-
-  return (
-    <ChartCard title="Corrective vs Preventive Maintenance per Bulan (12 Bulan Terakhir)">
-      {isLoading || !data ? (
-        <ChartSkeleton />
-      ) : (
-        <ResponsiveContainer width="100%" height={260}>
-          <LineChart data={data.map((d) => ({ ...d, label: monthLabel(d.month) }))}>
-            <CartesianGrid strokeDasharray="3 3" stroke={colors.border} vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={{ stroke: colors.border }} tickLine={false} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={false} tickLine={false} width={28} />
-            <Tooltip
-              contentStyle={{ borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 12, background: 'hsl(var(--surface))', color: 'hsl(var(--text))' }}
-              formatter={(value: number, name: string) => [value, TREND_SERIES_LABEL[name as 'correctiveCount' | 'preventiveCount'] ?? name]}
-            />
-            <Legend
-              wrapperStyle={{ fontSize: 12, color: colors.text }}
-              formatter={(value: string) => TREND_SERIES_LABEL[value as 'correctiveCount' | 'preventiveCount'] ?? value}
-            />
-            <Line type="monotone" dataKey="correctiveCount" name="correctiveCount" stroke={colors.primary} strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="preventiveCount" name="preventiveCount" stroke={colors.pm} strokeWidth={2} dot={false} />
-          </LineChart>
-        </ResponsiveContainer>
-      )}
-    </ChartCard>
   );
 }
 

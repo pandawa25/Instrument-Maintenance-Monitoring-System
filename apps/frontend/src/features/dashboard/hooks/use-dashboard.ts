@@ -45,11 +45,12 @@ export function useDashboardHealthIndex(months: number) {
 // "Grafik Performa" tanpa fetch ulang seluruh kotak lain pada tab yang sama.
 // `source` (Semua/Corrective/Preventive) ikut masuk query key supaya cache tidak
 // ketukar antar toggle — diabaikan backend untuk metric non-maintenance_*.
-export function useDashboardTrend(metric: TrendMetric, from: string, to: string, source?: TrendSource) {
+export function useDashboardTrend(metric: TrendMetric, from: string, to: string, source?: TrendSource, enabled = true) {
   return useQuery({
     queryKey: ['dashboard', 'trend', metric, from, to, source],
     queryFn: () => fetchDashboardTrend(metric, from, to, source),
     staleTime: STALE_TIME,
+    enabled,
   });
 }
 

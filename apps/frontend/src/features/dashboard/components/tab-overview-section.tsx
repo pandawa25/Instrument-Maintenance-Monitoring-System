@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ClickableSummaryCards, type ClickableCardDef } from './clickable-summary-cards';
-import { TrendChart } from './trend-chart';
-import { useDashboardTrendBatch } from '../hooks/use-dashboard';
+import { TrendChart, toSingleSeriesData, type TrendSeriesDef } from './trend-chart';
+import { useDashboardTrend, useDashboardTrendBatch } from '../hooks/use-dashboard';
+import { useChartColors } from '../hooks/use-chart-colors';
 import { Tabs } from '@/components/ui/tabs';
 import type { DateRange } from '../utils/date-range';
-import type { TrendMetric, TrendSource } from '../types/dashboard.types';
+import type { TrendMetric, TrendPoint, TrendSource } from '../types/dashboard.types';
 
 const SOURCE_TABS = [
   { value: 'all', label: 'Semua' },
@@ -24,6 +25,19 @@ interface Props {
   withSourceFilter?: boolean;
 }
 
+// Gabungkan 2 TrendPoint[] (corrective & preventive) jadi 1 array data buat
+// AreaChart 2-garis. Backend selalu zero-fill tiap hari pada rentang from..to
+// terlepas dari `source`, jadi kedua array dijamin sama panjang & urutan
+// tanggalnya — aman di-zip berdasarkan index.
+function zipTrendSeries(corrective: TrendPoint[], preventive: TrendPoint[]) {
+  return corrective.map((c, i) => ({
+    date: c.date,
+    label: new Date(`${c.date}T00:00:00`).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }),
+    correctiveValue: c.value,
+    preventiveValue: preventive[i]?.value ?? 0,
+  }));
+}
+
 // Pola "kotak summary clickable + 1 grafik tren" yang dipakai di semua tab
 // Dashboard — klik salah satu kotak mengganti metric yang digambar di
 // TrendChart di bawahnya. Total tiap kotak & data chart metric aktif sama-sama
@@ -31,6 +45,7 @@ interface Props {
 export function TabOverviewSection({ cards, chartTitle, range, withSourceFilter }: Props) {
   const [activeMetric, setActiveMetric] = useState<TrendMetric>(cards[0].metric);
   const [source, setSource] = useState<TrendSource>('all');
+  const colors = useChartColors();
 
   // Kalau tab berganti (daftar cards berubah) dan metric aktif sebelumnya tidak
   // relevan lagi, reset ke kotak pertama tab ini.
@@ -43,6 +58,13 @@ export function TabOverviewSection({ cards, chartTitle, range, withSourceFilter 
 
   const metrics = cards.map((c) => c.metric);
   const results = useDashboardTrendBatch(metrics, range.from, range.to, withSourceFilter ? source : undefined);
+
+  // Toggle "Semua" di tab Aktivitas Maintenance: jangan gabungkan CM+PM jadi 1
+  // garis — pecah jadi 2 garis warna beda dalam 1 chart yang sama. Query
+  // tambahan ini hanya aktif utk metric yang sedang aktif (bukan semua kotak).
+  const showBreakdown = Boolean(withSourceFilter) && source === 'all';
+  const correctiveTrend = useDashboardTrend(activeMetric, range.from, range.to, 'corrective', showBreakdown);
+  const preventiveTrend = useDashboardTrend(activeMetric, range.from, range.to, 'preventive', showBreakdown);
 
   const values: Partial<Record<TrendMetric, number>> = {};
   let anyLoading = false;
@@ -64,6 +86,24 @@ export function TabOverviewSection({ cards, chartTitle, range, withSourceFilter 
       ? `${chartTitle} — ${activeCard.label} (${sourceLabel})`
       : `${chartTitle} — ${activeCard.label}`;
 
+  let chartSeries: TrendSeriesDef[];
+  let chartData: Array<Record<string, number | string>> | undefined;
+  let chartLoading: boolean;
+
+  if (showBreakdown) {
+    chartSeries = [
+      { dataKey: 'correctiveValue', label: 'Corrective', color: colors.primary },
+      { dataKey: 'preventiveValue', label: 'Preventive', color: colors.pm },
+    ];
+    chartData =
+      correctiveTrend.data && preventiveTrend.data ? zipTrendSeries(correctiveTrend.data, preventiveTrend.data) : undefined;
+    chartLoading = correctiveTrend.isLoading || preventiveTrend.isLoading;
+  } else {
+    chartSeries = [{ dataKey: 'value', label: activeCard.label, color: colors.primary }];
+    chartData = activeResult?.data ? toSingleSeriesData(activeResult.data) : undefined;
+    chartLoading = activeResult?.isLoading ?? true;
+  }
+
   return (
     <div className="space-y-4">
       <ClickableSummaryCards
@@ -76,12 +116,7 @@ export function TabOverviewSection({ cards, chartTitle, range, withSourceFilter 
       {withSourceFilter && (
         <Tabs tabs={SOURCE_TABS} value={source} onChange={(v) => setSource(v as TrendSource)} className="w-fit" />
       )}
-      <TrendChart
-        title={chartFullTitle}
-        label={activeCard.label}
-        data={activeResult?.data}
-        isLoading={activeResult?.isLoading ?? true}
-      />
+      <TrendChart title={chartFullTitle} series={chartSeries} data={chartData} isLoading={chartLoading} />
     </div>
   );
 }
