@@ -33,8 +33,14 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
   );
 }
 
+const AREA_SERIES_LABEL: Record<'correctiveCount' | 'preventiveCount', string> = {
+  correctiveCount: 'Corrective',
+  preventiveCount: 'Preventive',
+};
+
 export function MaintenanceByAreaChart({ data, isLoading }: { data?: MaintenanceByArea[]; isLoading: boolean }) {
   const colors = useChartColors();
+  // Backend sudah urut berdasar total (corrective+preventive) terbesar — slice top 10 saja.
   const chartData = (data ?? []).slice(0, 10).map((d) => ({ ...d, label: d.areaCode }));
 
   return (
@@ -44,7 +50,7 @@ export function MaintenanceByAreaChart({ data, isLoading }: { data?: Maintenance
       ) : chartData.length === 0 ? (
         <EmptyState />
       ) : (
-        <ResponsiveContainer width="100%" height={260}>
+        <ResponsiveContainer width="100%" height={280}>
           <BarChart data={chartData} layout="vertical" margin={{ left: 8 }}>
             <CartesianGrid strokeDasharray="3 3" stroke={colors.border} horizontal={false} />
             <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={false} tickLine={false} />
@@ -58,9 +64,14 @@ export function MaintenanceByAreaChart({ data, isLoading }: { data?: Maintenance
             />
             <Tooltip
               contentStyle={{ borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 12, background: 'hsl(var(--surface))', color: 'hsl(var(--text))' }}
-              formatter={(value: number, _name, item) => [value, item.payload.areaName]}
+              formatter={(value: number, name, item) => [value, `${AREA_SERIES_LABEL[name as 'correctiveCount' | 'preventiveCount'] ?? name} — ${item.payload.areaName}`]}
             />
-            <Bar dataKey="count" fill={colors.secondary} radius={[0, 4, 4, 0]} maxBarSize={18} />
+            <Legend
+              wrapperStyle={{ fontSize: 12, color: colors.text }}
+              formatter={(value: string) => AREA_SERIES_LABEL[value as 'correctiveCount' | 'preventiveCount'] ?? value}
+            />
+            <Bar dataKey="correctiveCount" name="correctiveCount" fill={colors.primary} radius={[0, 4, 4, 0]} maxBarSize={14} />
+            <Bar dataKey="preventiveCount" name="preventiveCount" fill={colors.pm} radius={[0, 4, 4, 0]} maxBarSize={14} />
           </BarChart>
         </ResponsiveContainer>
       )}

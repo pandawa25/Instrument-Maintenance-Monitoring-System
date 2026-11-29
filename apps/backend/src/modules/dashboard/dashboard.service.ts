@@ -204,7 +204,8 @@ export class DashboardService {
     }
 
     // "Maintenance by Area" = seluruh kegiatan maintenance (Corrective + Preventive)
-    // digabung per area — sebelumnya cuma Corrective, jadi PM "hilang" dari chart ini.
+    // per area — correctiveCount & preventiveCount dipisah (bukan dijumlah jadi 1
+    // angka) supaya chart bisa digambar grouped-bar 2 warna per area.
     // Failure Category SENGAJA tetap Corrective-only: PM tidak punya konsep
     // failure category (bukan kejadian kegagalan, tapi jadwal rutin).
     const maintenanceByArea = this.combineByArea(correctiveByArea, pmByArea);
@@ -230,22 +231,30 @@ export class DashboardService {
     };
   }
 
-  // Gabung 2 daftar {areaCode, areaName, count} (Corrective + Preventive) jadi satu,
-  // dijumlah per areaCode, lalu diurutkan terbesar dulu — dipakai di getCharts().
+  // Gabung 2 daftar {areaCode, areaName, count} (Corrective & Preventive) jadi satu
+  // daftar per areaCode dengan correctiveCount/preventiveCount TERPISAH (bukan
+  // dijumlah jadi 1 angka) — dipakai di getCharts() utk chart grouped-bar 2 warna.
+  // Diurutkan berdasar total (corrective+preventive) terbesar dulu.
   private combineByArea(
-    a: { areaCode: string; areaName: string; count: number }[],
-    b: { areaCode: string; areaName: string; count: number }[],
+    corrective: { areaCode: string; areaName: string; count: number }[],
+    preventive: { areaCode: string; areaName: string; count: number }[],
   ) {
-    const merged = new Map<string, { areaCode: string; areaName: string; count: number }>();
-    for (const row of [...a, ...b]) {
-      const existing = merged.get(row.areaCode);
-      if (existing) {
-        existing.count += row.count;
-      } else {
-        merged.set(row.areaCode, { ...row });
+    const merged = new Map<string, { areaCode: string; areaName: string; correctiveCount: number; preventiveCount: number }>();
+    const getOrInit = (row: { areaCode: string; areaName: string }) => {
+      let entry = merged.get(row.areaCode);
+      if (!entry) {
+        entry = { areaCode: row.areaCode, areaName: row.areaName, correctiveCount: 0, preventiveCount: 0 };
+        merged.set(row.areaCode, entry);
       }
+      return entry;
+    };
+    for (const row of corrective) {
+      getOrInit(row).correctiveCount += row.count;
     }
-    return Array.from(merged.values()).sort((x, y) => y.count - x.count);
+    for (const row of preventive) {
+      getOrInit(row).preventiveCount += row.count;
+    }
+    return Array.from(merged.values()).sort((x, y) => y.correctiveCount + y.preventiveCount - (x.correctiveCount + x.preventiveCount));
   }
 
   // Line terpisah CM vs PM (bukan digabung jadi 1 angka "count" seperti sebelumnya) —

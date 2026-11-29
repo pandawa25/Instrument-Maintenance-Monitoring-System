@@ -20,7 +20,10 @@ export interface MaintenanceByMonth {
 export interface MaintenanceByArea {
   areaCode: string;
   areaName: string;
-  count: number;
+  // Dipisah jadi 2 angka (sebelumnya 1 angka "count" gabungan) supaya chart bisa
+  // digambar grouped-bar 2 warna per area, konsisten dgn pola MaintenanceByMonth.
+  correctiveCount: number;
+  preventiveCount: number;
 }
 
 export interface MaintenanceByFailureCategory {

@@ -406,8 +406,8 @@ describe('DashboardService.getTrend — gabungan Corrective + Preventive', () =>
   });
 });
 
-describe('DashboardService.getCharts — Maintenance by Area gabungan Corrective + Preventive', () => {
-  it('menjumlahkan count CM & PM per areaCode yang sama, area unik tetap muncul', async () => {
+describe('DashboardService.getCharts — Maintenance by Area, Corrective & Preventive terpisah', () => {
+  it('correctiveCount & preventiveCount per areaCode tetap terpisah (bukan dijumlah), diurutkan total terbesar', async () => {
     const repo = buildRepository({
       maintenanceCountByArea: [
         { areaCode: 'AR-01', areaName: 'Area 1', count: 5 },
@@ -423,9 +423,9 @@ describe('DashboardService.getCharts — Maintenance by Area gabungan Corrective
     const result = await service.getCharts();
 
     expect(result.maintenanceByArea).toEqual([
-      { areaCode: 'AR-01', areaName: 'Area 1', count: 8 }, // 5 CM + 3 PM
-      { areaCode: 'AR-02', areaName: 'Area 2', count: 2 }, // CM-only
-      { areaCode: 'AR-03', areaName: 'Area 3', count: 1 }, // PM-only
+      { areaCode: 'AR-01', areaName: 'Area 1', correctiveCount: 5, preventiveCount: 3 }, // total 8, terbesar
+      { areaCode: 'AR-02', areaName: 'Area 2', correctiveCount: 2, preventiveCount: 0 }, // CM-only
+      { areaCode: 'AR-03', areaName: 'Area 3', correctiveCount: 0, preventiveCount: 1 }, // PM-only
     ]);
   });
 });

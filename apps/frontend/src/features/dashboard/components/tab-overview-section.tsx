@@ -99,7 +99,11 @@ export function TabOverviewSection({ cards, chartTitle, range, withSourceFilter 
       correctiveTrend.data && preventiveTrend.data ? zipTrendSeries(correctiveTrend.data, preventiveTrend.data) : undefined;
     chartLoading = correctiveTrend.isLoading || preventiveTrend.isLoading;
   } else {
-    chartSeries = [{ dataKey: 'value', label: activeCard.label, color: colors.primary }];
+    // Warna ikut toggle sumber yang aktif: Preventive -> oranye (konsisten dgn garis
+    // Preventive di breakdown "Semua"), Corrective/default (termasuk tab tanpa source
+    // filter spt Equipment/Reliability/Work Order) -> biru (primary).
+    const singleColor = withSourceFilter && source === 'preventive' ? colors.pm : colors.primary;
+    chartSeries = [{ dataKey: 'value', label: activeCard.label, color: singleColor }];
     chartData = activeResult?.data ? toSingleSeriesData(activeResult.data) : undefined;
     chartLoading = activeResult?.isLoading ?? true;
   }
