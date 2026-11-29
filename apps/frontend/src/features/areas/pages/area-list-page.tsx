@@ -6,8 +6,8 @@ import { useBulkSelection } from '@/lib/use-bulk-selection';
 import { useBulkAction } from '@/lib/use-bulk-action';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Select } from '@/components/ui/select';
 import { SearchInput } from '@/components/shared/search-input';
+import { StatusFilterChips } from '@/components/shared/status-filter-chips';
 import { Pagination } from '@/components/shared/pagination';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { PageHeader } from '@/components/shared/page-header';
@@ -17,7 +17,17 @@ import { AreaTable } from '../components/area-table';
 import { AreaFormDialog } from '../components/area-form-dialog';
 import { AreaDetailDialog } from '../components/area-detail-dialog';
 import { usePermission } from '@/store/auth.store';
-import type { Area, AreaQueryParams } from '../types/area.types';
+import type { Area, AreaQueryParams, AreaStatus } from '../types/area.types';
+
+// Tanpa counter (beda dari EquipmentStatusTabs/MaintenanceStatusTabs) — backend belum
+// punya endpoint ringkasan jumlah per status untuk Area, dan menambah endpoint baru
+// hanya demi chip ini di luar scope perubahan ini. StatusFilterChips mendukung counts
+// opsional persis untuk kasus begini.
+const AREA_STATUS_TABS: { value: AreaStatus | ''; label: string }[] = [
+  { value: '', label: 'Semua' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'INACTIVE', label: 'Inactive' },
+];
 
 const DEFAULT_PARAMS: AreaQueryParams = { page: 1, limit: 20, search: '', status: '' };
 
@@ -91,21 +101,18 @@ export function AreaListPage() {
       />
 
       <Card>
+        <StatusFilterChips
+          tabs={AREA_STATUS_TABS}
+          value={params.status ?? ''}
+          onChange={(status) => setParams((p) => ({ ...p, status, page: 1 }))}
+        />
+
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
           <SearchInput
             value={params.search ?? ''}
             onChange={(search) => setParams((p) => ({ ...p, search, page: 1 }))}
             placeholder="Cari area code / nama..."
           />
-          <Select
-            className="w-40"
-            value={params.status}
-            onChange={(e) => setParams((p) => ({ ...p, status: e.target.value as AreaQueryParams['status'], page: 1 }))}
-          >
-            <option value="">Semua Status</option>
-            <option value="ACTIVE">Active</option>
-            <option value="INACTIVE">Inactive</option>
-          </Select>
         </div>
 
         {canEdit && (
