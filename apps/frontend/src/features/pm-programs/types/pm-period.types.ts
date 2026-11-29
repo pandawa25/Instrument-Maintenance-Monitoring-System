@@ -129,6 +129,9 @@ export interface PmActivityListItem {
 export type PmActivityDateField = 'plannedDate' | 'executionDate';
 export type PmActivitySortableField = PmActivityDateField;
 
+/** Count per status untuk summary card halaman Aktivitas PM — lihat GET /pm-period-executions/status-counts. */
+export type PmActivityStatusCounts = Record<'ALL' | PmExecutionStatus, number>;
+
 export interface PmActivityQueryParams {
   page: number;
   limit: number;

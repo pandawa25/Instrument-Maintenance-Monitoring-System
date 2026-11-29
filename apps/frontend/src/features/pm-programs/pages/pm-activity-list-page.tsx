@@ -12,9 +12,10 @@ import { useQueryParamsState } from '@/lib/use-query-params-state';
 import { usePermission } from '@/store/auth.store';
 import { useAreasLookup } from '@/features/maintenance/hooks/use-maintenance-lookups';
 import { useVendorsLookup } from '@/features/vendors/hooks/use-vendors';
-import { useAllPmPeriodExecutions } from '../hooks/use-pm-period-executions';
+import { useAllPmPeriodExecutions, usePmActivityStatusCounts } from '../hooks/use-pm-period-executions';
 import { usePmProgramsLookup } from '../hooks/use-pm-programs';
 import { PmActivityTable } from '../components/pm-activity-table';
+import { PmActivitySummaryCards } from '../components/pm-activity-summary-cards';
 import { PmExecutionFormDialog } from '../components/pm-execution-form-dialog';
 import type { PmActivityListItem, PmActivityQueryParams, PmActivitySortableField } from '../types/pm-period.types';
 
@@ -40,6 +41,7 @@ export function PmActivityListPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const { data, isLoading } = useAllPmPeriodExecutions(params);
+  const { data: statusCounts, isLoading: statusCountsLoading } = usePmActivityStatusCounts(params);
   const { data: areas } = useAreasLookup();
   const { data: vendors } = useVendorsLookup();
   const { data: programs } = usePmProgramsLookup();
@@ -59,6 +61,8 @@ export function PmActivityListPage() {
         title="Aktivitas PM"
         description="Daftar aktivitas preventive maintenance lintas program, vendor, dan periode — bisa difilter per tanggal."
       />
+
+      <PmActivitySummaryCards counts={statusCounts} isLoading={statusCountsLoading} />
 
       <Card>
         <div className="flex flex-wrap items-end gap-3 border-b border-border p-4">

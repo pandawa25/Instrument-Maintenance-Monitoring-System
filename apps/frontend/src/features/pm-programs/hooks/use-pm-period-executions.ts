@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   fetchPmPeriodExecutionById,
   fetchPmPeriodExecutions,
+  fetchPmPeriodExecutionStatusCounts,
   setPmPeriodExecutionHighlighted,
   updatePmPeriodExecution,
 } from '../api/pm-period-executions.api';
@@ -18,6 +19,14 @@ export function useAllPmPeriodExecutions(query: PmActivityQueryParams) {
     queryKey: [PM_EXECUTIONS_KEY, 'list', query],
     queryFn: () => fetchPmPeriodExecutions(query),
     placeholderData: (prev) => prev,
+  });
+}
+
+/** Count per status untuk summary card — ikut filter search/area/vendor/program/tanggal (bukan status). */
+export function usePmActivityStatusCounts(query: PmActivityQueryParams) {
+  return useQuery({
+    queryKey: [PM_EXECUTIONS_KEY, 'status-counts', query],
+    queryFn: () => fetchPmPeriodExecutionStatusCounts(query),
   });
 }
 

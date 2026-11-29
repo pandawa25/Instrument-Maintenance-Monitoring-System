@@ -21,6 +21,7 @@ function build() {
       findFirst: jest.fn().mockResolvedValue({ id: EXEC_ID }),
       findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
+      groupBy: jest.fn().mockResolvedValue([]),
     },
   };
   const repository = new PmPeriodExecutionsRepository(prisma as any);
@@ -191,6 +192,28 @@ describe('PmPeriodExecutionsRepository.findMany — list flat Aktivitas PM', () 
       expect.objectContaining({ skip: 20, take: 10 }),
     );
     expect(result).toEqual({ rows: [{ id: 'a' }], total: 42 });
+  });
+});
+
+describe('PmPeriodExecutionsRepository.getStatusCounts', () => {
+  it('menghitung total & per status, filter status dari query dibuang dari where', async () => {
+    const { repository, prisma } = build();
+    (prisma.pmPeriodExecution.count as jest.Mock).mockResolvedValue(7);
+    (prisma.pmPeriodExecution.groupBy as jest.Mock).mockResolvedValue([
+      { status: 'PENDING', _count: { _all: 3 } },
+      { status: 'COMPLETED', _count: { _all: 4 } },
+    ]);
+
+    // status: 'PENDING' di query TIDAK boleh ikut membatasi count (lihat komentar di
+    // repository) — count & groupBy harus tetap dipanggil dengan where TANPA status.
+    const result = await repository.getStatusCounts(baseQuery({ status: 'PENDING' }));
+
+    const countWhere = (prisma.pmPeriodExecution.count as jest.Mock).mock.calls[0][0].where;
+    const groupByWhere = (prisma.pmPeriodExecution.groupBy as jest.Mock).mock.calls[0][0].where;
+    expect(countWhere.status).toBeUndefined();
+    expect(groupByWhere.status).toBeUndefined();
+
+    expect(result).toEqual({ ALL: 7, PENDING: 3, IN_PROGRESS: 0, COMPLETED: 4, CANCELLED: 0 });
   });
 });
 

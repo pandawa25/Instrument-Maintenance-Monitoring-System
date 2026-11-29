@@ -39,6 +39,11 @@ export class PmPeriodExecutionsService {
     return { data, meta: buildPaginationMeta(query.page, query.limit, total) };
   }
 
+  /** Count per status untuk summary card halaman Aktivitas PM. */
+  getStatusCounts(query: QueryPmPeriodExecutionDto) {
+    return this.repository.getStatusCounts(query);
+  }
+
   private toDetail(row: any) {
     return {
       id: row.id,

@@ -122,6 +122,43 @@ export class PmPeriodExecutionsRepository {
     return { rows, total };
   }
 
+  /**
+   * Count per status untuk summary card di halaman Aktivitas PM — ikut filter aktif
+   * (area/vendor/program/equipment/tanggal/search) TAPI filter status dari query (kalau
+   * ada) dibuang dari where-nya, supaya semua 4 angka tetap kelihatan meski user sedang
+   * memfilter salah satu status. Pola sama persis dengan
+   * MaintenanceRepository.getStatusCounts (Corrective Maintenance).
+   */
+  async getStatusCounts(query: QueryPmPeriodExecutionDto) {
+    const where = this.buildFlatWhere(query);
+    delete where.status;
+
+    const [total, grouped] = await this.prisma.$transaction([
+      this.prisma.pmPeriodExecution.count({ where }),
+      this.prisma.pmPeriodExecution.groupBy({
+        by: ['status'],
+        where,
+        _count: { _all: true },
+        // Prisma mewajibkan `orderBy` secara tipe saat pakai `groupBy` + `by` — nilai
+        // urutannya tidak penting di sini karena hasilnya di-map ke object `counts`
+        // berdasarkan nama status, bukan berdasarkan urutan array.
+        orderBy: { status: 'asc' },
+      }),
+    ]);
+
+    const counts: Record<string, number> = {
+      ALL: total,
+      PENDING: 0,
+      IN_PROGRESS: 0,
+      COMPLETED: 0,
+      CANCELLED: 0,
+    };
+    for (const g of grouped as { status: string; _count: { _all: number } }[]) {
+      counts[g.status] = g._count._all;
+    }
+    return counts;
+  }
+
   findById(id: string) {
     return this.prisma.pmPeriodExecution.findFirst({
       where: { id, deletedAt: null },

@@ -31,6 +31,15 @@ export class PmPeriodExecutionsController {
     return this.service.findAll(query);
   }
 
+  // Route statis lain — HARUS didaftarkan sebelum ":id" di bawah (lihat catatan
+  // di atas untuk alasan yang sama).
+  @Get('status-counts')
+  @RequirePermission(PermissionModule.PM_EXECUTION, 'view')
+  @ApiOperation({ summary: 'Count per status untuk summary card halaman Aktivitas PM — ikut filter aktif' })
+  getStatusCounts(@Query() query: QueryPmPeriodExecutionDto) {
+    return this.service.getStatusCounts(query);
+  }
+
   @Get(':id')
   @RequirePermission(PermissionModule.PM_EXECUTION, 'view')
   @ApiOperation({ summary: 'Detail 1 baris eksekusi (1 equipment dalam 1 periode)' })

@@ -3,6 +3,7 @@ import type { PaginatedResult } from '@/lib/types';
 import type {
   PmActivityListItem,
   PmActivityQueryParams,
+  PmActivityStatusCounts,
   PmPeriodExecutionItem,
   UpdatePmPeriodExecutionPayload,
 } from '../types/pm-period.types';
@@ -23,6 +24,23 @@ export async function fetchPmPeriodExecutions(params: PmActivityQueryParams) {
     },
   });
   return data;
+}
+
+/** Count per status untuk summary card — ikut filter aktif (status itu sendiri diabaikan backend). */
+export async function fetchPmPeriodExecutionStatusCounts(params: PmActivityQueryParams) {
+  const { data } = await api.get<{ data: PmActivityStatusCounts }>('/pm-period-executions/status-counts', {
+    params: {
+      ...params,
+      areaId: params.areaId || undefined,
+      vendorId: params.vendorId || undefined,
+      pmProgramId: params.pmProgramId || undefined,
+      equipmentId: params.equipmentId || undefined,
+      status: params.status || undefined,
+      dateFrom: params.dateFrom || undefined,
+      dateTo: params.dateTo || undefined,
+    },
+  });
+  return data.data;
 }
 
 export async function fetchPmPeriodExecutionById(id: string) {
