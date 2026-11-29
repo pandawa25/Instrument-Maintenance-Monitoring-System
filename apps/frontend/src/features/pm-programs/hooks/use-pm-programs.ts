@@ -18,6 +18,17 @@ export function usePmProgramList(params: PmProgramQueryParams) {
   });
 }
 
+// Lookup ringan untuk filter dropdown "PM Program" di halaman Aktivitas PM — jumlah
+// program realistisnya kecil (puluhan), jadi cukup pakai endpoint list yang sudah ada
+// dengan limit besar, tanpa perlu endpoint /pm-programs/dropdown baru.
+export function usePmProgramsLookup() {
+  return useQuery({
+    queryKey: [PM_PROGRAMS_KEY, 'lookup'],
+    queryFn: () => fetchPmPrograms({ page: 1, limit: 100, status: 'ACTIVE', sortBy: 'name', sortOrder: 'asc' }),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function usePmProgramDetail(id: string | undefined) {
   return useQuery({
     queryKey: [PM_PROGRAMS_KEY, 'detail', id],

@@ -1,12 +1,25 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   fetchPmPeriodExecutionById,
+  fetchPmPeriodExecutions,
   setPmPeriodExecutionHighlighted,
   updatePmPeriodExecution,
 } from '../api/pm-period-executions.api';
-import type { UpdatePmPeriodExecutionPayload } from '../types/pm-period.types';
+import type { PmActivityQueryParams, UpdatePmPeriodExecutionPayload } from '../types/pm-period.types';
 
 const PM_EXECUTIONS_KEY = 'pm-period-executions';
+
+// Halaman "Aktivitas PM" (list flat lintas program/vendor/periode) — key-nya sengaja
+// beda segment ('list') dari usePmPeriodExecution di bawah ('detail', dipakai dialog
+// edit hasil PM) supaya cache keduanya tidak tabrakan, tapi tetap ikut ter-invalidate
+// bersama lewat invalidateQueries({ queryKey: [PM_EXECUTIONS_KEY] }) di mutation.
+export function useAllPmPeriodExecutions(query: PmActivityQueryParams) {
+  return useQuery({
+    queryKey: [PM_EXECUTIONS_KEY, 'list', query],
+    queryFn: () => fetchPmPeriodExecutions(query),
+    placeholderData: (prev) => prev,
+  });
+}
 
 export function usePmPeriodExecution(id: string | undefined) {
   return useQuery({

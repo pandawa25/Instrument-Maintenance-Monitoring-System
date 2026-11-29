@@ -57,6 +57,9 @@ const PmProgramListPage = lazy(() =>
 const PmProgramDetailPage = lazy(() =>
   import('@/features/pm-programs/pages/pm-program-detail-page').then((m) => ({ default: m.PmProgramDetailPage })),
 );
+const PmActivityListPage = lazy(() =>
+  import('@/features/pm-programs/pages/pm-activity-list-page').then((m) => ({ default: m.PmActivityListPage })),
+);
 const SparePartListPage = lazy(() =>
   import('@/features/spare-parts/pages/spare-part-list-page').then((m) => ({ default: m.SparePartListPage })),
 );
@@ -207,6 +210,18 @@ export const router = createBrowserRouter([
               { path: '/pm-programs', element: withSuspense(<PmProgramListPage />) },
               { path: '/pm-programs/:id', element: withSuspense(<PmProgramDetailPage />) },
             ],
+          },
+        ],
+      },
+      {
+        // Endpoint GET /pm-period-executions (list flat Aktivitas PM) digerbang
+        // PermissionModule.PM_EXECUTION — beda dari list/detail Program di atas yang
+        // pakai PM_PROGRAM, jadi butuh blok RequirePermission terpisah di sini.
+        element: <RequirePermission module="PM_EXECUTION" />,
+        children: [
+          {
+            element: <DashboardLayout title="Aktivitas PM" />,
+            children: [{ path: '/pm-activities', element: withSuspense(<PmActivityListPage />) }],
           },
         ],
       },

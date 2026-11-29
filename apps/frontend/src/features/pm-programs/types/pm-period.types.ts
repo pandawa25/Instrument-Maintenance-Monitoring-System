@@ -81,3 +81,67 @@ export interface UpdatePmPeriodExecutionPayload {
   workOrderStatus?: string;
   checklistResults?: { id: string; result: PmChecklistResult; notes?: string }[];
 }
+
+// === "Aktivitas PM" — list flat lintas program/vendor/periode (Fase 2/3) ===
+
+export interface PmActivityAreaRef {
+  id: string;
+  areaCode: string;
+  areaName: string;
+}
+
+export interface PmActivityEquipmentRef {
+  id: string;
+  tagNumber: string;
+  service: string;
+  area: PmActivityAreaRef;
+}
+
+export interface PmActivityPeriodRef {
+  id: string;
+  periodNumber: number;
+  plannedDate: string;
+}
+
+export interface PmActivityProgramRef {
+  id: string;
+  name: string;
+}
+
+export interface PmActivityVendorRef {
+  id: string;
+  name: string;
+}
+
+export interface PmActivityListItem {
+  id: string;
+  equipment: PmActivityEquipmentRef;
+  pmPeriod: PmActivityPeriodRef;
+  pmProgram: PmActivityProgramRef;
+  vendor: PmActivityVendorRef;
+  executionDate: string | null;
+  result: PmExecutionResult | null;
+  vendorPersonnel: string | null;
+  status: PmExecutionStatus;
+  isHighlighted: boolean;
+}
+
+export type PmActivityDateField = 'plannedDate' | 'executionDate';
+export type PmActivitySortableField = PmActivityDateField;
+
+export interface PmActivityQueryParams {
+  page: number;
+  limit: number;
+  search?: string;
+  areaId?: string | '';
+  vendorId?: string | '';
+  pmProgramId?: string | '';
+  equipmentId?: string | '';
+  status?: PmExecutionStatus | '';
+  dateFrom?: string;
+  dateTo?: string;
+  /** Kolom yang dipakai dateFrom/dateTo: tanggal rencana periode (default) atau tanggal eksekusi aktual. */
+  dateField?: PmActivityDateField;
+  sortBy?: PmActivitySortableField;
+  sortOrder?: 'asc' | 'desc';
+}
