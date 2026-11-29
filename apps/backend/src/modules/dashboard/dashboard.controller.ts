@@ -51,7 +51,7 @@ export class DashboardController {
     // `to` inklusif di level hari — majukan ke akhir hari itu supaya baris dengan jam apa pun
     // di tanggal `to` tetap ikut terhitung.
     const to = new Date(`${query.to}T23:59:59.999`);
-    return this.dashboardService.getTrend(query.metric, from, to);
+    return this.dashboardService.getTrend(query.metric, from, to, query.source);
   }
 
   @Get('health-index')

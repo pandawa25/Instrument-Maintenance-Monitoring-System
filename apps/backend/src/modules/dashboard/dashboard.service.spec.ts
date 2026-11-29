@@ -368,6 +368,33 @@ describe('DashboardService.getTrend — gabungan Corrective + Preventive', () =>
     expect(repo.getMaintenanceDatesInRange).toHaveBeenCalledWith(from, to, 'IN_PROGRESS');
     expect(repo.getPmExecutionDatesInRange).not.toHaveBeenCalled();
   });
+
+  it('source=corrective -> skip query PM sama sekali', async () => {
+    const repo = buildRepository({
+      maintenanceDatesInRange: [{ maintenanceDate: new Date('2026-11-10') }],
+    });
+    const service = new DashboardService(repo as any);
+
+    const points = await service.getTrend('maintenance_total', from, to, 'corrective');
+
+    expect(points.find((p) => p.date === '2026-11-10')?.value).toBe(1);
+    expect(repo.getPmExecutionDatesInRange).not.toHaveBeenCalled();
+  });
+
+  it('source=preventive -> skip query CM sama sekali, maintenance_in_progress jadi 0 semua', async () => {
+    const repo = buildRepository({
+      pmExecutionDatesInRange: [{ pmPeriod: { plannedDate: new Date('2026-11-12') } }],
+    });
+    const service = new DashboardService(repo as any);
+
+    const totalPoints = await service.getTrend('maintenance_total', from, to, 'preventive');
+    expect(totalPoints.find((p) => p.date === '2026-11-12')?.value).toBe(1);
+    expect(repo.getMaintenanceDatesInRange).not.toHaveBeenCalled();
+
+    const inProgressPoints = await service.getTrend('maintenance_in_progress', from, to, 'preventive');
+    expect(inProgressPoints.every((p) => p.value === 0)).toBe(true);
+    expect(repo.getMaintenanceDatesInRange).not.toHaveBeenCalled();
+  });
 });
 
 describe('DashboardService.getCharts — Maintenance by Area gabungan Corrective + Preventive', () => {

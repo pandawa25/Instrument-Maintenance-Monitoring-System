@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DashboardRepository } from './dashboard.repository';
-import type { TrendMetric } from './dto/get-trend-query.dto';
+import type { TrendMetric, TrendSource } from './dto/get-trend-query.dto';
 
 const TREND_MONTHS = 12;
 const LATEST_MAINTENANCE_TAKE = 10;
@@ -473,7 +473,7 @@ export class DashboardService {
   // Time series harian untuk 1 metric — dipakai saat kotak summary clickable di tab
   // Dashboard diklik (ganti metric yang digambar di "Grafik Performa"). `to` diperlakukan
   // inklusif oleh controller (sudah dimajukan ke akhir hari, lihat DashboardController.getTrend).
-  async getTrend(metric: TrendMetric, from: Date, to: Date) {
+  async getTrend(metric: TrendMetric, from: Date, to: Date, source: TrendSource = 'all') {
     const dayKeys = enumerateDayKeys(from, to);
     const buckets = new Map<string, number>(dayKeys.map((k) => [k, 0]));
     const bump = (date: Date, amount = 1) => {
@@ -481,15 +481,23 @@ export class DashboardService {
       if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + amount);
     };
 
+    // `source` cuma relevan utk metric maintenance_* (toggle Semua/Corrective/Preventive
+    // di tab "Aktivitas Maintenance") — includeCorrective/includePreventive dipakai di
+    // ke-4 case di bawah utk skip query yang tidak diminta.
+    const includeCorrective = source !== 'preventive';
+    const includePreventive = source !== 'corrective';
+
     switch (metric) {
       // "Total/Open/Completed" = Corrective + Preventive digabung (keduanya sama-sama
-      // "kegiatan maintenance"). "In Progress" sengaja CM-only (lihat case terpisah di
-      // bawah) karena PmPeriodExecution cuma punya 2 status (PENDING/COMPLETED) — tidak
-      // ada state "sedang dikerjakan" di level eksekusi PM untuk dipetakan ke sini.
+      // "kegiatan maintenance"), kecuali source memfilter ke salah satunya saja.
+      // "In Progress" sengaja CM-only (lihat case terpisah di bawah) karena
+      // PmPeriodExecution cuma punya 2 status (PENDING/COMPLETED) — tidak ada state
+      // "sedang dikerjakan" di level eksekusi PM untuk dipetakan ke sini; kalau source
+      // = 'preventive', metric ini jadi kosong semua (0) — itu memang bukan bug.
       case 'maintenance_total': {
         const [cmRows, pmRows] = await Promise.all([
-          this.repository.getMaintenanceDatesInRange(from, to),
-          this.repository.getPmExecutionDatesInRange(from, to),
+          includeCorrective ? this.repository.getMaintenanceDatesInRange(from, to) : Promise.resolve([]),
+          includePreventive ? this.repository.getPmExecutionDatesInRange(from, to) : Promise.resolve([]),
         ]);
         cmRows.forEach((r) => bump(r.maintenanceDate));
         pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
@@ -499,8 +507,8 @@ export class DashboardService {
       case 'maintenance_open': {
         // PENDING = PM yang belum dieksekusi, dianggap padanan "Open" utk Corrective.
         const [cmRows, pmRows] = await Promise.all([
-          this.repository.getMaintenanceDatesInRange(from, to, 'OPEN'),
-          this.repository.getPmExecutionDatesInRange(from, to, 'PENDING'),
+          includeCorrective ? this.repository.getMaintenanceDatesInRange(from, to, 'OPEN') : Promise.resolve([]),
+          includePreventive ? this.repository.getPmExecutionDatesInRange(from, to, 'PENDING') : Promise.resolve([]),
         ]);
         cmRows.forEach((r) => bump(r.maintenanceDate));
         pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
@@ -508,15 +516,17 @@ export class DashboardService {
       }
 
       case 'maintenance_in_progress': {
-        const rows = await this.repository.getMaintenanceDatesInRange(from, to, 'IN_PROGRESS');
-        rows.forEach((r) => bump(r.maintenanceDate));
+        if (includeCorrective) {
+          const rows = await this.repository.getMaintenanceDatesInRange(from, to, 'IN_PROGRESS');
+          rows.forEach((r) => bump(r.maintenanceDate));
+        }
         break;
       }
 
       case 'maintenance_completed': {
         const [cmRows, pmRows] = await Promise.all([
-          this.repository.getMaintenanceDatesInRange(from, to, 'COMPLETED'),
-          this.repository.getPmExecutionDatesInRange(from, to, 'COMPLETED'),
+          includeCorrective ? this.repository.getMaintenanceDatesInRange(from, to, 'COMPLETED') : Promise.resolve([]),
+          includePreventive ? this.repository.getPmExecutionDatesInRange(from, to, 'COMPLETED') : Promise.resolve([]),
         ]);
         cmRows.forEach((r) => bump(r.maintenanceDate));
         pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));

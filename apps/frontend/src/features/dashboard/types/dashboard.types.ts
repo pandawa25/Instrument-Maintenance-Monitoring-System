@@ -173,6 +173,11 @@ export const TREND_METRICS = [
 
 export type TrendMetric = (typeof TREND_METRICS)[number];
 
+// Harus persis sama dengan TREND_SOURCES di backend (get-trend-query.dto.ts).
+// Hanya berpengaruh ke metric 'maintenance_*' — metric lain mengabaikan ini.
+export const TREND_SOURCES = ['all', 'corrective', 'preventive'] as const;
+export type TrendSource = (typeof TREND_SOURCES)[number];
+
 export interface TrendPoint {
   date: string; // yyyy-mm-dd
   value: number;

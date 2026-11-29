@@ -7,6 +7,7 @@ import type {
   DashboardSummary,
   TrendMetric,
   TrendPoint,
+  TrendSource,
 } from '../types/dashboard.types';
 
 // Endpoint ini mengembalikan objek biasa (bukan array), tapi tetap dibungkus
@@ -37,7 +38,7 @@ export async function fetchDashboardHealthIndex(months: number) {
   return data.data;
 }
 
-export async function fetchDashboardTrend(metric: TrendMetric, from: string, to: string) {
-  const { data } = await api.get<{ data: TrendPoint[] }>('/dashboard/trend', { params: { metric, from, to } });
+export async function fetchDashboardTrend(metric: TrendMetric, from: string, to: string, source?: TrendSource) {
+  const { data } = await api.get<{ data: TrendPoint[] }>('/dashboard/trend', { params: { metric, from, to, source } });
   return data.data;
 }

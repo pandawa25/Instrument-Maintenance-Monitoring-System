@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsDateString, IsIn } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsDateString, IsIn, IsOptional } from 'class-validator';
 
 // Satu metric = satu kombinasi tabel + filter status/stage yang sudah ditentukan di
 // DashboardService.getTrend() — dipetakan lewat lookup tetap di service (BUKAN nama
@@ -31,6 +31,13 @@ export const TREND_METRICS = [
 
 export type TrendMetric = (typeof TREND_METRICS)[number];
 
+// Filter jenis maintenance — HANYA berpengaruh ke metric 'maintenance_*' (tab
+// "Aktivitas Maintenance"), karena cuma metric itu yang menggabung 2 sumber data
+// (CorrectiveMaintenance + PmPeriodExecution). Metric lain (equipment_*, kpi_*,
+// wo_*) mengabaikan field ini sepenuhnya.
+export const TREND_SOURCES = ['all', 'corrective', 'preventive'] as const;
+export type TrendSource = (typeof TREND_SOURCES)[number];
+
 export class GetTrendQueryDto {
   @ApiProperty({ enum: TREND_METRICS, description: 'Metric yang mau ditampilkan di grafik tren (ditentukan oleh kotak summary yang diklik)' })
   @IsIn(TREND_METRICS)
@@ -43,4 +50,13 @@ export class GetTrendQueryDto {
   @ApiProperty({ example: '2026-11-02', description: 'Tanggal akhir rentang (YYYY-MM-DD, inklusif)' })
   @IsDateString()
   to!: string;
+
+  @ApiPropertyOptional({
+    enum: TREND_SOURCES,
+    default: 'all',
+    description: 'Filter jenis maintenance untuk metric maintenance_* — Semua/Corrective/Preventive. Diabaikan untuk metric lain.',
+  })
+  @IsOptional()
+  @IsIn(TREND_SOURCES)
+  source?: TrendSource;
 }

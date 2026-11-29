@@ -102,7 +102,7 @@ export function DashboardPage() {
 
       <TabPanel active={tab === 'maintenance'}>
         <div className="space-y-4">
-          <TabOverviewSection cards={MAINTENANCE_CARDS} chartTitle="Grafik Performa Maintenance" range={range} />
+          <TabOverviewSection cards={MAINTENANCE_CARDS} chartTitle="Grafik Performa Maintenance" range={range} withSourceFilter />
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <MaintenanceByAreaChart data={charts?.maintenanceByArea} isLoading={chartsLoading} />

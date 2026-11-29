@@ -7,7 +7,7 @@ import {
   fetchDashboardSummary,
   fetchDashboardTrend,
 } from '../api/dashboard.api';
-import type { TrendMetric } from '../types/dashboard.types';
+import type { TrendMetric, TrendSource } from '../types/dashboard.types';
 
 // staleTime pendek — dashboard mestinya cukup up-to-date tiap dibuka, tapi tidak
 // perlu refetch terus-menerus selagi dilihat.
@@ -43,10 +43,12 @@ export function useDashboardHealthIndex(months: number) {
 
 // Dipakai saat 1 kotak summary clickable diklik — ganti metric yang digambar di
 // "Grafik Performa" tanpa fetch ulang seluruh kotak lain pada tab yang sama.
-export function useDashboardTrend(metric: TrendMetric, from: string, to: string) {
+// `source` (Semua/Corrective/Preventive) ikut masuk query key supaya cache tidak
+// ketukar antar toggle — diabaikan backend untuk metric non-maintenance_*.
+export function useDashboardTrend(metric: TrendMetric, from: string, to: string, source?: TrendSource) {
   return useQuery({
-    queryKey: ['dashboard', 'trend', metric, from, to],
-    queryFn: () => fetchDashboardTrend(metric, from, to),
+    queryKey: ['dashboard', 'trend', metric, from, to, source],
+    queryFn: () => fetchDashboardTrend(metric, from, to, source),
     staleTime: STALE_TIME,
   });
 }
@@ -54,11 +56,11 @@ export function useDashboardTrend(metric: TrendMetric, from: string, to: string)
 // Dipakai untuk mengisi angka di tiap kotak summary clickable sekaligus (1 tab = N
 // metric) — tiap kotak tetap query terpisah (cache per metric kepakai ulang saat
 // metric itu diklik jadi aktif) tapi di-trigger bareng lewat useQueries.
-export function useDashboardTrendBatch(metrics: TrendMetric[], from: string, to: string) {
+export function useDashboardTrendBatch(metrics: TrendMetric[], from: string, to: string, source?: TrendSource) {
   return useQueries({
     queries: metrics.map((metric) => ({
-      queryKey: ['dashboard', 'trend', metric, from, to],
-      queryFn: () => fetchDashboardTrend(metric, from, to),
+      queryKey: ['dashboard', 'trend', metric, from, to, source],
+      queryFn: () => fetchDashboardTrend(metric, from, to, source),
       staleTime: STALE_TIME,
     })),
   });
