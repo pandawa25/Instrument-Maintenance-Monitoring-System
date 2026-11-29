@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useMatch } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
@@ -104,26 +104,31 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 function NavItemLink({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate: () => void }) {
+  // isActive dihitung manual (bukan lewat className={(props) => ...} milik NavLink) supaya
+  // className yang dikirim ke NavLink selalu berupa STRING, bukan function. Ini penting karena
+  // saat collapsed, NavLink dibungkus <TooltipTrigger asChild> di bawah — Radix Slot meng-clone
+  // child dan menggabungkan prop className secara generik (`[a, b].filter(Boolean).join(" ")`).
+  // Slot tidak tahu className NavLink itu istimewa (function); kalau function tetap dikirim,
+  // Slot ikut men-toString()-kan function itu ke dalam atribut class — merusak seluruh styling
+  // (ini akar penyebab icon collapsed tak terlihat, bukan soal token warna).
+  const match = useMatch({ path: item.to, end: item.end ?? false });
+  const isActive = match !== null;
+
+  const className = cn(
+    'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors hover:bg-primary-tint hover:text-primary',
+    // Saat diciutkan, icon jadi SATU-SATUNYA penanda menu (tanpa label teks di
+    // sampingnya) — beda dari state expanded di mana label teks (text-text-muted,
+    // sengaja lebih pudar untuk item non-aktif) masih memberi konteks tambahan.
+    // text-text/70 dipakai khusus di sini (bukan text-text-muted) supaya icon
+    // collapsed punya margin kontras lebih besar: rgb(90,106,124) → kontras
+    // 5.55:1 terhadap putih (token --text-muted) dinaikkan ke ~6:1 (--text/70%,
+    // mendekati warna teks utama tapi tidak sekuat state aktif/hover).
+    collapsed ? 'justify-center px-0 text-text/70' : 'text-text-muted',
+    isActive && 'bg-primary text-white font-semibold shadow-sm hover:bg-primary hover:text-white',
+  );
+
   const link = (
-    <NavLink
-      to={item.to}
-      end={item.end}
-      onClick={onNavigate}
-      className={({ isActive }) =>
-        cn(
-          'flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors hover:bg-primary-tint hover:text-primary',
-          // Saat diciutkan, icon jadi SATU-SATUNYA penanda menu (tanpa label teks di
-          // sampingnya) — beda dari state expanded di mana label teks (text-text-muted,
-          // sengaja lebih pudar untuk item non-aktif) masih memberi konteks tambahan.
-          // text-text/70 dipakai khusus di sini (bukan text-text-muted) supaya icon
-          // collapsed punya margin kontras lebih besar: rgb(90,106,124) → kontras
-          // 5.55:1 terhadap putih (token --text-muted) dinaikkan ke ~6:1 (--text/70%,
-          // mendekati warna teks utama tapi tidak sekuat state aktif/hover).
-          collapsed ? 'justify-center px-0 text-text/70' : 'text-text-muted',
-          isActive && 'bg-primary text-white font-semibold shadow-sm hover:bg-primary hover:text-white',
-        )
-      }
-    >
+    <NavLink to={item.to} end={item.end} onClick={onNavigate} className={className}>
       <item.icon className="h-4 w-4 shrink-0" />
       {!collapsed && item.label}
     </NavLink>
