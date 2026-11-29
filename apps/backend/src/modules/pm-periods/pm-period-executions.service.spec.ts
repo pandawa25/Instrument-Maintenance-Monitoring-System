@@ -35,4 +35,19 @@ describe('PmPeriodExecutionsService.setHighlighted — fitur Highlight Pekerjaan
 
     expect(repository.setHighlighted).toHaveBeenCalledWith(EXEC_ID, false);
   });
+
+  it('menandai (true) eksekusi berstatus CANCELLED: ditolak (ditambahkan 29 Nov 2026)', async () => {
+    const { service, repository } = build('CANCELLED');
+
+    await expect(service.setHighlighted(EXEC_ID, true)).rejects.toThrow(BadRequestException);
+    expect(repository.setHighlighted).not.toHaveBeenCalled();
+  });
+
+  it('menandai (true) eksekusi berstatus IN_PROGRESS: diizinkan (masih issue aktif)', async () => {
+    const { service, repository } = build('IN_PROGRESS');
+
+    await service.setHighlighted(EXEC_ID, true);
+
+    expect(repository.setHighlighted).toHaveBeenCalledWith(EXEC_ID, true);
+  });
 });

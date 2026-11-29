@@ -117,11 +117,12 @@ type DerivedPeriodStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE'
 // Mengikuti logika deriveStatus di PmPeriodsService (pm-periods.service.ts) —
 // disalin di sini (bukan di-import) supaya Dashboard tidak perlu bergantung
 // pada module PM Periods hanya untuk 1 fungsi murni ini.
-function derivePeriodStatus(plannedDate: Date, total: number, completed: number): DerivedPeriodStatus {
-  if (total > 0 && completed === total) return 'COMPLETED';
+// `resolved` = completed + cancelled, lihat catatan di pm-periods.service.ts.
+function derivePeriodStatus(plannedDate: Date, total: number, resolved: number): DerivedPeriodStatus {
+  if (total > 0 && resolved === total) return 'COMPLETED';
   const isPastDue = plannedDate.getTime() < new Date().setHours(0, 0, 0, 0);
   if (isPastDue) return 'OVERDUE';
-  if (completed > 0) return 'IN_PROGRESS';
+  if (resolved > 0) return 'IN_PROGRESS';
   return 'SCHEDULED';
 }
 
@@ -212,7 +213,12 @@ export class DashboardService {
       maintenanceByMonth,
       maintenanceByArea,
       maintenanceByFailureCategory: maintenanceByFailureCategory.sort((a, b) => b.count - a.count),
-      pmCompliance: { completed: pmComplianceRaw.completed, pendingOnTime, overdue },
+      pmCompliance: {
+        completed: pmComplianceRaw.completed,
+        inProgress: pmComplianceRaw.inProgress,
+        pendingOnTime,
+        overdue,
+      },
       // Sebaran populasi equipment (inventory) — beda dari maintenanceByArea di atas yang
       // menghitung KEJADIAN corrective maintenance, bukan jumlah equipment itu sendiri.
       equipmentByArea: equipmentByArea.sort((a, b) => b.count - a.count),
@@ -613,6 +619,7 @@ export class DashboardService {
     const upcomingPmPeriods = upcomingRows.map((period: any) => {
       const total = period.executions.length;
       const completed = period.executions.filter((e: any) => e.status === 'COMPLETED').length;
+      const cancelled = period.executions.filter((e: any) => e.status === 'CANCELLED').length;
       return {
         id: period.id,
         periodNumber: period.periodNumber,
@@ -622,7 +629,8 @@ export class DashboardService {
         vendorName: period.pmProgram.vendor.name,
         totalEquipment: total,
         completedEquipment: completed,
-        status: derivePeriodStatus(period.plannedDate, total, completed),
+        cancelledEquipment: cancelled,
+        status: derivePeriodStatus(period.plannedDate, total, completed + cancelled),
       };
     });
 

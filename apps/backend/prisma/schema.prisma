@@ -132,9 +132,17 @@ enum PmChecklistResult {
   NA
 }
 
+// IN_PROGRESS & CANCELLED ditambah 29 Nov 2026 — PM dengan equipment banyak (mis.
+// PM Field Instrument 298 unit) realistisnya dikerjakan bertahap beberapa hari, dan
+// vendor kadang tidak bisa eksekusi 1 equipment tertentu di periode berjalan (equipment
+// decommission/out-of-service, dsb). CANCELLED TIDAK dihitung sebagai non-compliance
+// (lihat DashboardRepository.getPmComplianceCounts & DashboardService.getKpi) — dianggap
+// dibatalkan secara administratif, bukan kegagalan jadwal.
 enum PmExecutionStatus {
   PENDING
+  IN_PROGRESS
   COMPLETED
+  CANCELLED
 }
 
 enum SparePartStatus {

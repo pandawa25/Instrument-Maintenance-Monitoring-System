@@ -1,5 +1,5 @@
 export type PmPeriodStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE';
-export type PmExecutionStatus = 'PENDING' | 'COMPLETED';
+export type PmExecutionStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type PmExecutionResult = 'OK' | 'NOT_OK';
 export type PmChecklistResult = 'OK' | 'NOT_OK' | 'NA';
 
@@ -10,6 +10,7 @@ export interface PmPeriodListItem {
   remarks: string | null;
   totalEquipment: number;
   completedEquipment: number;
+  cancelledEquipment: number;
   status: PmPeriodStatus;
   createdAt: string;
 }
@@ -52,6 +53,9 @@ export interface PmPeriodDetail {
   periodNumber: number;
   plannedDate: string;
   remarks: string | null;
+  totalEquipment: number;
+  completedEquipment: number;
+  cancelledEquipment: number;
   status: PmPeriodStatus;
   executions: PmPeriodExecutionItem[];
   createdAt: string;

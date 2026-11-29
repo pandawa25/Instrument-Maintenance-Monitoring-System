@@ -22,7 +22,10 @@ export class DashboardRepository {
           where: { deletedAt: null, status: { in: ['OPEN', 'IN_PROGRESS'] } },
         }),
         this.prisma.correctiveMaintenance.count({ where: { deletedAt: null, status: 'COMPLETED' } }),
-        this.prisma.pmPeriodExecution.count({ where: { deletedAt: null, status: 'PENDING' } }),
+        // Konsisten dengan openMaintenance di atas (OPEN+IN_PROGRESS = "masih perlu
+        // dikerjakan") — PENDING+IN_PROGRESS, bukan PENDING saja (sejak IN_PROGRESS
+        // ditambahkan ke PmExecutionStatus 29 Nov 2026).
+        this.prisma.pmPeriodExecution.count({ where: { deletedAt: null, status: { in: ['PENDING', 'IN_PROGRESS'] } } }),
         // Ambang low-stock sekarang per item (SparePart.minStock, lihat revisi Spare Part
         // Stock In/Out/Inventory Dashboard) — bukan lagi angka tetap 5 untuk semua part.
         // Angka ini sama persis dengan yang dipakai Inventory Dashboard spare part.
@@ -170,16 +173,19 @@ export class DashboardRepository {
     return grouped.map((g) => ({ category: g.failureCategory, count: g._count._all }));
   }
 
+  // CANCELLED sengaja TIDAK dihitung di sini sama sekali (bukan completed, bukan pending,
+  // bukan in-progress) — dianggap dibatalkan secara administratif, bukan non-compliance.
   async getPmComplianceCounts() {
-    const [completed, pendingExecutions] = await Promise.all([
+    const [completed, inProgress, pendingExecutions] = await Promise.all([
       this.prisma.pmPeriodExecution.count({ where: { deletedAt: null, status: 'COMPLETED' } }),
+      this.prisma.pmPeriodExecution.count({ where: { deletedAt: null, status: 'IN_PROGRESS' } }),
       this.prisma.pmPeriodExecution.findMany({
         where: { deletedAt: null, status: 'PENDING' },
         select: { pmPeriod: { select: { plannedDate: true } } },
       }),
     ]);
 
-    return { completed, pendingExecutions };
+    return { completed, inProgress, pendingExecutions };
   }
 
   getLatestMaintenance(take: number) {
@@ -214,9 +220,11 @@ export class DashboardRepository {
     });
   }
 
+  // CANCELLED dikecualikan dari perhitungan PM Compliance Rate (KPI) — dianggap
+  // dibatalkan administratif, bukan kegagalan jadwal (lihat getPmComplianceCounts()).
   async getPmExecutionsInPeriod(since: Date) {
     return this.prisma.pmPeriodExecution.findMany({
-      where: { deletedAt: null, pmPeriod: { plannedDate: { gte: since } } },
+      where: { deletedAt: null, status: { not: 'CANCELLED' }, pmPeriod: { plannedDate: { gte: since } } },
       select: {
         status: true,
         equipmentId: true,
@@ -283,10 +291,12 @@ export class DashboardRepository {
     });
   }
 
-  // Periode PM yang masih punya eksekusi PENDING — urut yang paling mendesak (plannedDate terdekat) dulu.
+  // Periode PM yang masih punya eksekusi PENDING atau IN_PROGRESS (masih ada pekerjaan
+  // tersisa) — urut yang paling mendesak (plannedDate terdekat) dulu. CANCELLED/COMPLETED
+  // tidak dihitung "masih ada pekerjaan".
   getUpcomingPmPeriods(take: number) {
     return this.prisma.pmPeriod.findMany({
-      where: { deletedAt: null, executions: { some: { status: 'PENDING' } } },
+      where: { deletedAt: null, executions: { some: { status: { in: ['PENDING', 'IN_PROGRESS'] } } } },
       orderBy: { plannedDate: 'asc' },
       take,
       include: {

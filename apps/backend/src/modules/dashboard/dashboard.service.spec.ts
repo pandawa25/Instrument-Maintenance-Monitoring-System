@@ -22,7 +22,7 @@ function buildRepository(opts: {
     getMaintenanceCountByArea: jest.fn().mockResolvedValue(opts.maintenanceCountByArea ?? []),
     getPmExecutionCountByArea: jest.fn().mockResolvedValue(opts.pmExecutionCountByArea ?? []),
     getMaintenanceCountByFailureCategory: jest.fn().mockResolvedValue([]),
-    getPmComplianceCounts: jest.fn().mockResolvedValue({ completed: 0, pendingExecutions: [] }),
+    getPmComplianceCounts: jest.fn().mockResolvedValue({ completed: 0, inProgress: 0, pendingExecutions: [] }),
     getMaintenanceDatesLastMonths: jest.fn().mockResolvedValue([]),
     getEquipmentCountByArea: jest.fn().mockResolvedValue([]),
     getEquipmentCountByType: jest.fn().mockResolvedValue([]),
@@ -418,5 +418,23 @@ describe('DashboardService.getCharts — Maintenance by Area gabungan Corrective
       { areaCode: 'AR-02', areaName: 'Area 2', count: 2 }, // CM-only
       { areaCode: 'AR-03', areaName: 'Area 3', count: 1 }, // PM-only
     ]);
+  });
+});
+
+// Bucket `inProgress` ditambahkan 29 Nov 2026 seiring PmExecutionStatus.IN_PROGRESS —
+// sebelumnya pmCompliance cuma punya completed/pendingOnTime/overdue.
+describe('DashboardService.getCharts — pmCompliance menyertakan bucket inProgress', () => {
+  it('meneruskan completed & inProgress dari repository apa adanya', async () => {
+    const repo = buildRepository({});
+    (repo.getPmComplianceCounts as jest.Mock).mockResolvedValue({
+      completed: 7,
+      inProgress: 3,
+      pendingExecutions: [],
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getCharts();
+
+    expect(result.pmCompliance).toEqual({ completed: 7, inProgress: 3, pendingOnTime: 0, overdue: 0 });
   });
 });

@@ -52,6 +52,25 @@ describe('PmPeriodExecutionsRepository.update — auto-clear Highlight Pekerjaan
     const callData = tx.pmPeriodExecution.update.mock.calls[0][0].data;
     expect(callData).not.toHaveProperty('isHighlighted');
   });
+
+  it('status berubah ke CANCELLED: isHighlighted ikut di-set false (ditambahkan 29 Nov 2026)', async () => {
+    const { repository, tx } = build();
+
+    await repository.update(EXEC_ID, { status: 'CANCELLED' } as any);
+
+    expect(tx.pmPeriodExecution.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ isHighlighted: false }) }),
+    );
+  });
+
+  it('status berubah ke IN_PROGRESS: isHighlighted TIDAK disentuh (masih issue aktif)', async () => {
+    const { repository, tx } = build();
+
+    await repository.update(EXEC_ID, { status: 'IN_PROGRESS' } as any);
+
+    const callData = tx.pmPeriodExecution.update.mock.calls[0][0].data;
+    expect(callData).not.toHaveProperty('isHighlighted');
+  });
 });
 
 describe('PmPeriodExecutionsRepository.setHighlighted', () => {

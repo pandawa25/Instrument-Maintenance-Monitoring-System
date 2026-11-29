@@ -6,11 +6,15 @@ import { PmProgramsService } from '../pm-programs/pm-programs.service';
 
 type DerivedPeriodStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'OVERDUE';
 
-function deriveStatus(plannedDate: Date, total: number, completed: number): DerivedPeriodStatus {
-  if (total > 0 && completed === total) return 'COMPLETED';
+// `resolved` = completed + cancelled — eksekusi yang CANCELLED dianggap "tidak ada lagi
+// pekerjaan tersisa" untuk keperluan status periode (bukan kegagalan jadwal), tapi TETAP
+// dihitung terpisah dari `completed` di response (completedEquipment) supaya angka
+// "X/Y equipment selesai" di UI tidak menghitung yang dibatalkan sebagai "selesai".
+function deriveStatus(plannedDate: Date, total: number, resolved: number): DerivedPeriodStatus {
+  if (total > 0 && resolved === total) return 'COMPLETED';
   const isPastDue = plannedDate.getTime() < new Date().setHours(0, 0, 0, 0);
   if (isPastDue) return 'OVERDUE';
-  if (completed > 0) return 'IN_PROGRESS';
+  if (resolved > 0) return 'IN_PROGRESS';
   return 'SCHEDULED';
 }
 
@@ -28,6 +32,7 @@ export class PmPeriodsService {
     return periods.map((period: any) => {
       const total = period.executions.length;
       const completed = period.executions.filter((e: any) => e.status === 'COMPLETED').length;
+      const cancelled = period.executions.filter((e: any) => e.status === 'CANCELLED').length;
       return {
         id: period.id,
         periodNumber: period.periodNumber,
@@ -35,7 +40,8 @@ export class PmPeriodsService {
         remarks: period.remarks,
         totalEquipment: total,
         completedEquipment: completed,
-        status: deriveStatus(period.plannedDate, total, completed),
+        cancelledEquipment: cancelled,
+        status: deriveStatus(period.plannedDate, total, completed + cancelled),
         createdAt: period.createdAt,
       };
     });
@@ -49,6 +55,7 @@ export class PmPeriodsService {
 
     const total = period.executions.length;
     const completed = period.executions.filter((e: any) => e.status === 'COMPLETED').length;
+    const cancelled = period.executions.filter((e: any) => e.status === 'CANCELLED').length;
 
     return {
       id: period.id,
@@ -56,7 +63,10 @@ export class PmPeriodsService {
       periodNumber: period.periodNumber,
       plannedDate: period.plannedDate,
       remarks: period.remarks,
-      status: deriveStatus(period.plannedDate, total, completed),
+      totalEquipment: total,
+      completedEquipment: completed,
+      cancelledEquipment: cancelled,
+      status: deriveStatus(period.plannedDate, total, completed + cancelled),
       executions: period.executions.map((e: any) => ({
         id: e.id,
         equipment: e.equipment,

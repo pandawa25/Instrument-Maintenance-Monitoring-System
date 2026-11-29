@@ -77,6 +77,7 @@ export function PmPeriodList({ periods, canEdit, canEditPeriod, onEditPeriod, ca
             <div className="flex items-center gap-3">
               <span className="text-sm text-text-muted">
                 {period.completedEquipment}/{period.totalEquipment} equipment selesai
+                {period.cancelledEquipment > 0 && ` (${period.cancelledEquipment} dibatalkan)`}
               </span>
               <StatusBadge value={period.status} />
               {canEditPeriod && (

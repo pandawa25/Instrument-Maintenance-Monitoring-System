@@ -138,6 +138,7 @@ export function PmComplianceChart({ data, isLoading }: { data?: PmCompliance; is
   const chartData = data
     ? [
         { name: 'Completed', value: data.completed, color: colors.success },
+        { name: 'In Progress', value: data.inProgress, color: colors.secondary },
         { name: 'Pending (belum jatuh tempo)', value: data.pendingOnTime, color: colors.warning },
         { name: 'Overdue', value: data.overdue, color: colors.danger },
       ]

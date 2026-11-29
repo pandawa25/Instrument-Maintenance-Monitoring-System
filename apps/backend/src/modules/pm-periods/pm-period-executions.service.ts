@@ -56,13 +56,13 @@ export class PmPeriodExecutionsService {
 
   /**
    * Fitur Highlight Pekerjaan — toggle manual. Menandai (true) ditolak kalau eksekusi sudah
-   * Completed (bukan issue aktif lagi) — konsisten dengan auto-clear saat transisi status
-   * di PmPeriodExecutionsRepository.update().
+   * Completed/Cancelled (bukan issue aktif lagi) — konsisten dengan auto-clear saat transisi
+   * status di PmPeriodExecutionsRepository.update().
    */
   async setHighlighted(id: string, isHighlighted: boolean) {
     const current = await this.findOne(id);
-    if (isHighlighted && current.status === 'COMPLETED') {
-      throw new BadRequestException('Eksekusi PM yang sudah Completed tidak bisa ditandai sebagai highlight');
+    if (isHighlighted && (current.status === 'COMPLETED' || current.status === 'CANCELLED')) {
+      throw new BadRequestException('Eksekusi PM yang sudah Completed/Cancelled tidak bisa ditandai sebagai highlight');
     }
     const updated = await this.repository.setHighlighted(id, isHighlighted);
     return this.toDetail(updated);

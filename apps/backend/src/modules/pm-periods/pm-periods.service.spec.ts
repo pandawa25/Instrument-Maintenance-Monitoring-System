@@ -21,8 +21,11 @@ function build() {
     getNextPeriodNumber: jest.fn().mockResolvedValue(5),
     findByNumber: jest.fn().mockResolvedValue(null),
     findById: jest.fn().mockResolvedValue(period()),
+    findManyByProgram: jest.fn().mockResolvedValue([]),
     createWithExecutions: jest.fn().mockResolvedValue({ id: 'period-new' }),
     update: jest.fn().mockResolvedValue(undefined),
+    countCompletedExecutions: jest.fn().mockResolvedValue(0),
+    softDelete: jest.fn().mockResolvedValue(undefined),
   };
   const programsService = {
     findOne: jest.fn().mockResolvedValue({ checklistItems: [], equipment: [{ id: 'eq-1' }] }),
@@ -103,5 +106,82 @@ describe('PmPeriodsService.getNextPeriodNumber', () => {
     const { service } = build();
 
     expect(await service.getNextPeriodNumber(PROGRAM_ID)).toEqual({ nextPeriodNumber: 5 });
+  });
+});
+
+// CANCELLED ditambahkan 29 Nov 2026 — status periode harus menganggap CANCELLED
+// sebagai "tidak ada lagi pekerjaan tersisa" (resolved), tapi completedEquipment
+// TETAP cuma menghitung yang benar-benar COMPLETED (lihat catatan di pm-periods.service.ts).
+describe('PmPeriodsService — status periode dengan eksekusi CANCELLED', () => {
+  it('findOne: semua eksekusi COMPLETED+CANCELLED -> status COMPLETED, completedEquipment tidak menghitung yang cancelled', async () => {
+    const { service, repository } = build();
+    repository.findById.mockResolvedValue(
+      period({
+        executions: [
+          { status: 'COMPLETED', equipment: {}, checklistResults: [] },
+          { status: 'COMPLETED', equipment: {}, checklistResults: [] },
+          { status: 'CANCELLED', equipment: {}, checklistResults: [] },
+        ],
+      }),
+    );
+
+    const result = await service.findOne('period-1');
+
+    expect(result.status).toBe('COMPLETED');
+    expect(result.totalEquipment).toBe(3);
+    expect(result.completedEquipment).toBe(2);
+    expect(result.cancelledEquipment).toBe(1);
+  });
+
+  it('findAllForProgram: campuran PENDING+CANCELLED -> status IN_PROGRESS (bukan SCHEDULED)', async () => {
+    const { service, repository } = build();
+    repository.findManyByProgram.mockResolvedValue([
+      period({
+        plannedDate: new Date('2099-01-01'), // jauh di masa depan — pastikan bukan cabang OVERDUE
+        executions: [
+          { status: 'PENDING' },
+          { status: 'CANCELLED' },
+        ],
+      }),
+    ]);
+
+    const [result] = await service.findAllForProgram(PROGRAM_ID);
+
+    expect(result.status).toBe('IN_PROGRESS');
+    expect(result.completedEquipment).toBe(0);
+    expect(result.cancelledEquipment).toBe(1);
+  });
+
+  it('findAllForProgram: semua PENDING (belum ada yang cancelled/completed) -> tetap SCHEDULED', async () => {
+    const { service, repository } = build();
+    repository.findManyByProgram.mockResolvedValue([
+      period({
+        plannedDate: new Date('2099-01-01'), // jauh di masa depan — pastikan bukan cabang OVERDUE
+        executions: [{ status: 'PENDING' }, { status: 'PENDING' }],
+      }),
+    ]);
+
+    const [result] = await service.findAllForProgram(PROGRAM_ID);
+
+    expect(result.status).toBe('SCHEDULED');
+  });
+});
+
+describe('PmPeriodsService.remove', () => {
+  it('eksekusi CANCELLED tidak menghalangi hapus periode (hanya COMPLETED yang menghalangi)', async () => {
+    const { service, repository } = build();
+    repository.countCompletedExecutions.mockResolvedValue(0);
+
+    await service.remove('period-1');
+
+    expect(repository.softDelete).toHaveBeenCalledWith('period-1');
+  });
+
+  it('menolak hapus kalau masih ada eksekusi COMPLETED', async () => {
+    const { service, repository } = build();
+    repository.countCompletedExecutions.mockResolvedValue(2);
+
+    await expect(service.remove('period-1')).rejects.toThrow(/eksekusi selesai/);
+    expect(repository.softDelete).not.toHaveBeenCalled();
   });
 });

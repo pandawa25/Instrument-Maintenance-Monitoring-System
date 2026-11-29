@@ -157,7 +157,9 @@ export function PmExecutionFormDialog({ open, onOpenChange, executionId, canEdit
                   onChange={(e) => setForm({ ...form, status: e.target.value as PmExecutionStatus })}
                 >
                   <option value="PENDING">Pending</option>
+                  <option value="IN_PROGRESS">In Progress</option>
                   <option value="COMPLETED">Completed</option>
+                  <option value="CANCELLED">Cancelled</option>
                 </Select>
               </div>
               <div className="col-span-2">

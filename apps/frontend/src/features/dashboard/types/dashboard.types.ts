@@ -25,6 +25,7 @@ export interface MaintenanceByFailureCategory {
 
 export interface PmCompliance {
   completed: number;
+  inProgress: number;
   pendingOnTime: number;
   overdue: number;
 }
@@ -84,6 +85,7 @@ export interface UpcomingPmPeriod {
   vendorName: string;
   totalEquipment: number;
   completedEquipment: number;
+  cancelledEquipment: number;
   status: UpcomingPmStatus;
 }
 

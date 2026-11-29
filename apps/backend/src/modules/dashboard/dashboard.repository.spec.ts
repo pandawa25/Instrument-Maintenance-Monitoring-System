@@ -1,0 +1,52 @@
+import { DashboardRepository } from './dashboard.repository';
+
+// CANCELLED (ditambahkan 29 Nov 2026 ke PmExecutionStatus) sengaja dikecualikan dari
+// perhitungan PM Compliance — baik di chart "PM Compliance" (getPmComplianceCounts)
+// maupun di KPI PM Compliance Rate (getPmExecutionsInPeriod). Lihat catatan di
+// dashboard.repository.ts untuk alasannya (dibatalkan administratif, bukan non-compliance).
+function buildRepository() {
+  const prisma = {
+    pmPeriodExecution: {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+  };
+  const repository = new DashboardRepository(prisma as any);
+  return { repository, prisma };
+}
+
+describe('DashboardRepository.getPmComplianceCounts', () => {
+  it('menghitung completed & inProgress terpisah, CANCELLED tidak masuk query manapun', async () => {
+    const { repository, prisma } = buildRepository();
+    (prisma.pmPeriodExecution.count as jest.Mock).mockResolvedValueOnce(5).mockResolvedValueOnce(2);
+
+    const result = await repository.getPmComplianceCounts();
+
+    expect(prisma.pmPeriodExecution.count).toHaveBeenNthCalledWith(1, {
+      where: { deletedAt: null, status: 'COMPLETED' },
+    });
+    expect(prisma.pmPeriodExecution.count).toHaveBeenNthCalledWith(2, {
+      where: { deletedAt: null, status: 'IN_PROGRESS' },
+    });
+    expect(prisma.pmPeriodExecution.findMany).toHaveBeenCalledWith({
+      where: { deletedAt: null, status: 'PENDING' },
+      select: { pmPeriod: { select: { plannedDate: true } } },
+    });
+    expect(result).toEqual({ completed: 5, inProgress: 2, pendingExecutions: [] });
+  });
+});
+
+describe('DashboardRepository.getPmExecutionsInPeriod', () => {
+  it('query mengecualikan status CANCELLED (status: { not: "CANCELLED" })', async () => {
+    const { repository, prisma } = buildRepository();
+    const since = new Date('2026-01-01');
+
+    await repository.getPmExecutionsInPeriod(since);
+
+    expect(prisma.pmPeriodExecution.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { deletedAt: null, status: { not: 'CANCELLED' }, pmPeriod: { plannedDate: { gte: since } } },
+      }),
+    );
+  });
+});

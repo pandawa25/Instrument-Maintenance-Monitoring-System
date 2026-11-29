@@ -24,11 +24,12 @@ export class PmPeriodExecutionsRepository {
   async update(id: string, dto: UpdatePmPeriodExecutionDto) {
     const { checklistResults, executionDate, workOrderDate, ...rest } = dto;
 
-    // Fitur Highlight Pekerjaan: begitu status BERUBAH jadi Completed, batalkan highlight
-    // otomatis (bukan issue aktif lagi) — lihat juga catatan di schema.prisma
-    // PmPeriodExecution.isHighlighted. dto.status di sini sudah hasil resolusi
-    // PmPeriodExecutionsService.update() (termasuk auto-complete saat executionDate+result diisi).
-    const willBeDone = dto.status === 'COMPLETED';
+    // Fitur Highlight Pekerjaan: begitu status BERUBAH jadi Completed ATAU Cancelled,
+    // batalkan highlight otomatis (bukan issue aktif lagi) — lihat juga catatan di
+    // schema.prisma PmPeriodExecution.isHighlighted. dto.status di sini sudah hasil
+    // resolusi PmPeriodExecutionsService.update() (termasuk auto-complete saat
+    // executionDate+result diisi).
+    const willBeDone = dto.status === 'COMPLETED' || dto.status === 'CANCELLED';
 
     return this.prisma.$transaction(async (tx: any) => {
       await tx.pmPeriodExecution.update({

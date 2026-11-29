@@ -78,6 +78,7 @@ export function UpcomingPmList({ items, isLoading }: { items?: UpcomingPmPeriod[
                   <p className="text-xs text-text-muted">
                     {item.vendorName} &bull; Rencana {new Date(item.plannedDate).toLocaleDateString('id-ID')} &bull;{' '}
                     {item.completedEquipment}/{item.totalEquipment} equipment selesai
+                    {item.cancelledEquipment > 0 && ` (${item.cancelledEquipment} dibatalkan)`}
                   </p>
                 </div>
                 <StatusBadge value={item.status} />
