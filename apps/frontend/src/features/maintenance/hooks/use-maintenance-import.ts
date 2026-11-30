@@ -3,6 +3,7 @@ import {
   commitEspkImport,
   fetchEspkImportBatch,
   fetchEspkImportRows,
+  fetchEspkLastImportInfo,
   previewEspkImport,
   updateEspkImportRow,
 } from '../api/maintenance-import.api';
@@ -59,6 +60,18 @@ export function useCommitEspkImport() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (batchId: string) => commitEspkImport(batchId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [MAINTENANCE_KEY] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [MAINTENANCE_KEY] });
+      queryClient.invalidateQueries({ queryKey: [MAINTENANCE_KEY, 'last-import'] });
+    },
+  });
+}
+
+// Info "Data terakhir diupdate ..." + rentang tanggal — tampil di atas list.
+export function useEspkLastImportInfo() {
+  return useQuery({
+    queryKey: [MAINTENANCE_KEY, 'last-import'],
+    queryFn: fetchEspkLastImportInfo,
+    staleTime: 60_000,
   });
 }

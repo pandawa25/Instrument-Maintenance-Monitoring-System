@@ -11,6 +11,7 @@ import { parseEspkWorkbookAsync, ParsedEspkRow } from './maintenance-espk-import
 import { EspkImportPreviewResultDto } from './dto/espk-import-preview-result.dto';
 import { EspkImportCommitResultDto } from './dto/espk-import-commit-result.dto';
 import { EspkImportBatchRowDto } from './dto/espk-import-batch-row.dto';
+import { EspkLastImportInfoDto } from './dto/espk-last-import-info.dto';
 import { UpdateEspkImportRowDto } from './dto/update-espk-import-row.dto';
 import { QueryImportRowsDto } from './dto/query-import-rows.dto';
 import { buildPaginationMeta, PaginatedResult } from '../../common/dto/pagination-query.dto';
@@ -221,6 +222,28 @@ export class MaintenanceImportService {
   async getBatch(batchId: string): Promise<EspkImportPreviewResultDto> {
     const batch = await this.assertBatch(batchId);
     return this.toPreviewResult(batch);
+  }
+
+  /**
+   * Info "Data terakhir diupdate ..." + rentang tanggal di atas list Corrective Maintenance —
+   * null kalau belum pernah ada Import ESPK yang commit. insertedCount & rentang tanggal dihitung
+   * dari record CorrectiveMaintenance yang benar-benar ber-importBatchId ini (lihat catatan di
+   * MaintenanceRepository.getImportedDateRange — BUKAN dari batch.okRows, yang ikut menghitung
+   * baris duplikat/dilewati).
+   */
+  async getLastImportInfo(): Promise<EspkLastImportInfoDto> {
+    const batch = await this.importBatchRepository.findLatestCommitted('CORRECTIVE_MAINTENANCE');
+    if (!batch) {
+      return { committedAt: null, filename: null, insertedCount: null, dateFrom: null, dateTo: null };
+    }
+    const range = await this.maintenanceRepository.getImportedDateRange(batch.id);
+    return {
+      committedAt: batch.committedAt,
+      filename: batch.filename,
+      insertedCount: range.count,
+      dateFrom: range.dateFrom,
+      dateTo: range.dateTo,
+    };
   }
 
   async listRows(batchId: string, query: QueryImportRowsDto): Promise<PaginatedResult<EspkImportBatchRowDto>> {

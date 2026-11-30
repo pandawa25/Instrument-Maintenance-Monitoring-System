@@ -44,10 +44,12 @@ function build() {
     updateRowAndRecount: jest.fn(),
     findCommittableRows: jest.fn(),
     updateStatus: jest.fn(),
+    findLatestCommitted: jest.fn(),
   };
   const maintenanceRepository = {
     findExistingSpkNumbers: jest.fn().mockResolvedValue(new Set()),
     createManyFromImport: jest.fn(),
+    getImportedDateRange: jest.fn(),
   };
   const equipmentService = {
     findAllActiveEquipmentByTagUpper: jest.fn().mockResolvedValue(new Map()),
@@ -223,6 +225,43 @@ describe('MaintenanceImportService.commitBatch', () => {
     expect(result.insertedCount).toBe(1);
     expect(result.skippedCount).toBe(1);
     expect(createManyMock).toHaveBeenCalledWith({ data: expect.arrayContaining([expect.objectContaining({ areaId: 'area-1', equipmentId: 'eq-1' })]) });
+  });
+});
+
+describe('MaintenanceImportService.getLastImportInfo', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('null semua kalau belum pernah ada batch yang commit', async () => {
+    const { service, importBatchRepository } = build();
+    importBatchRepository.findLatestCommitted.mockResolvedValue(null);
+
+    const result = await service.getLastImportInfo();
+
+    expect(result).toEqual({ committedAt: null, filename: null, insertedCount: null, dateFrom: null, dateTo: null });
+  });
+
+  it('mengambil rentang tanggal dari record yang benar-benar ber-importBatchId ini (bukan batch.okRows)', async () => {
+    const { service, importBatchRepository, maintenanceRepository } = build();
+    const committedAt = new Date('2026-11-30T10:00:00Z');
+    importBatchRepository.findLatestCommitted.mockResolvedValue({
+      id: 'batch-1',
+      committedAt,
+      filename: 'Draft_SPK_30-11-2026.xlsx',
+      totalRows: 72,
+      okRows: 70,
+      warningRows: 0,
+      errorRows: 0,
+    });
+    maintenanceRepository.getImportedDateRange.mockResolvedValue({
+      count: 68,
+      dateFrom: new Date('2026-10-01'),
+      dateTo: new Date('2026-11-28'),
+    });
+
+    const result = await service.getLastImportInfo();
+
+    expect(maintenanceRepository.getImportedDateRange).toHaveBeenCalledWith('batch-1');
+    expect(result).toMatchObject({ committedAt, filename: 'Draft_SPK_30-11-2026.xlsx', insertedCount: 68 });
   });
 });
 

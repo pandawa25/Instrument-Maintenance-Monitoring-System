@@ -4,6 +4,7 @@ import type {
   EspkImportBatchRow,
   EspkImportCommitResult,
   EspkImportPreviewResult,
+  EspkLastImportInfo,
   ImportRowSeverity,
   UpdateEspkImportRowPayload,
 } from '../types/maintenance.types';
@@ -40,5 +41,10 @@ export async function updateEspkImportRow(batchId: string, rowNumber: number, pa
 
 export async function commitEspkImport(batchId: string) {
   const { data } = await api.post<{ data: EspkImportCommitResult }>(`/maintenance/import/${batchId}/commit`);
+  return data.data;
+}
+
+export async function fetchEspkLastImportInfo() {
+  const { data } = await api.get<{ data: EspkLastImportInfo }>('/maintenance/last-import');
   return data.data;
 }

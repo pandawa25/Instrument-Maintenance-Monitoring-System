@@ -277,6 +277,27 @@ export class MaintenanceRepository {
    * MaintenanceImportService.commitBatch(). Tidak ada materials/additionalTechnicians di jalur
    * import (MVP) — itu tetap bisa dilengkapi belakangan lewat edit form biasa.
    */
+  /**
+   * Jumlah baris yang BENAR-BENAR ter-insert dari satu batch Import ESPK + rentang tanggal
+   * (maintenanceDate) yang dicakup data tsb — dipakai info "Data terakhir diupdate ..." di atas
+   * list (lihat MaintenanceImportService.getLastImportInfo()). Pakai importBatchId (bukan
+   * batch.okRows) karena okRows ImportBatch ikut menghitung baris NO_CHANGE (duplikat nomor
+   * ESPK) yang sengaja TIDAK ditulis ke tabel ini saat commit.
+   */
+  async getImportedDateRange(importBatchId: string): Promise<{ count: number; dateFrom: Date | null; dateTo: Date | null }> {
+    const result = await this.prisma.correctiveMaintenance.aggregate({
+      where: { importBatchId },
+      _count: { _all: true },
+      _min: { maintenanceDate: true },
+      _max: { maintenanceDate: true },
+    });
+    return {
+      count: result._count._all,
+      dateFrom: result._min.maintenanceDate,
+      dateTo: result._max.maintenanceDate,
+    };
+  }
+
   async createManyFromImport(
     rows: {
       spkNumber: string;

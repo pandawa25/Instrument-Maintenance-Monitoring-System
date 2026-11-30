@@ -193,7 +193,9 @@ export class ImportBatchRepository {
     return this.prisma.importBatch.findFirst({
       where: { entityType, status: 'COMMITTED', deletedAt: null },
       orderBy: { committedAt: 'desc' },
-      select: { committedAt: true, filename: true, totalRows: true, okRows: true, warningRows: true, errorRows: true },
+      // id disertakan supaya caller bisa query lanjutan per-batch (mis. rentang tanggal data
+      // yang di-insert batch ini — lihat MaintenanceImportService.getLastImportInfo()).
+      select: { id: true, committedAt: true, filename: true, totalRows: true, okRows: true, warningRows: true, errorRows: true },
     });
   }
 }

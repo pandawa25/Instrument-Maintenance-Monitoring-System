@@ -29,6 +29,7 @@ import { QueryMaintenanceDto } from './dto/query-maintenance.dto';
 import { QueryImportRowsDto } from './dto/query-import-rows.dto';
 import { EspkImportPreviewResultDto } from './dto/espk-import-preview-result.dto';
 import { EspkImportCommitResultDto } from './dto/espk-import-commit-result.dto';
+import { EspkLastImportInfoDto } from './dto/espk-last-import-info.dto';
 import { UpdateEspkImportRowDto } from './dto/update-espk-import-row.dto';
 import { ToggleHighlightDto } from '../../common/dto/toggle-highlight.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -82,6 +83,13 @@ export class MaintenanceController {
       'Content-Disposition': `attachment; filename="corrective-maintenance-${new Date().toISOString().slice(0, 10)}.xlsx"`,
     });
     return new StreamableFile(buffer);
+  }
+
+  @Get('last-import')
+  @RequirePermission(PermissionModule.CORRECTIVE_MAINTENANCE, 'view')
+  @ApiOperation({ summary: 'Info batch Import ESPK TERKOMIT terakhir + rentang tanggal datanya ("Data terakhir diupdate ...")' })
+  getLastImportInfo(): Promise<EspkLastImportInfoDto> {
+    return this.importService.getLastImportInfo();
   }
 
   // Import ESPK: path statis ("import/...") WAJIB didaftarkan sebelum ":id" di bawah — sama

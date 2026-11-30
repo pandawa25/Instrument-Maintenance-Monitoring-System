@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Wrench, Download, RotateCcw, UploadCloud } from 'lucide-react';
+import { Plus, Wrench, Download, RotateCcw, UploadCloud, History } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -24,6 +24,7 @@ import { exportMaintenance } from '../api/maintenance.api';
 import { MaintenanceTable } from '../components/maintenance-table';
 import { MaintenanceFormDialog } from '../components/maintenance-form-dialog';
 import { EspkImportDialog } from '../components/espk-import-dialog';
+import { useEspkLastImportInfo } from '../hooks/use-maintenance-import';
 import { MaintenanceSummaryCards } from '../components/maintenance-summary-cards';
 import { MaintenanceStatusTabs } from '../components/maintenance-status-tabs';
 import { usePermission } from '@/store/auth.store';
@@ -78,6 +79,7 @@ export function MaintenanceListPage() {
   const { data: kpiSummary, isLoading: kpiLoading } = useMaintenanceKpiSummary();
   const { data: statusCounts } = useMaintenanceStatusCounts(params);
   const { data: areas } = useAreasLookup();
+  const { data: lastImport } = useEspkLastImportInfo();
   const deleteMutation = useDeleteMaintenance();
   const highlightMutation = useSetMaintenanceHighlighted();
   const highlightConfirm = useHighlightConfirm<Maintenance>({
@@ -130,6 +132,39 @@ export function MaintenanceListPage() {
           )
         }
       />
+
+      <div className="flex items-center gap-1.5 text-xs text-text-muted">
+        <History className="h-3.5 w-3.5" />
+        {lastImport?.committedAt ? (
+          <span>
+            Data Import ESPK terakhir diupdate{' '}
+            <span className="font-medium text-text">
+              {new Date(lastImport.committedAt).toLocaleDateString('id-ID', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+            {lastImport.filename && <> — file: {lastImport.filename}</>}
+            {lastImport.insertedCount != null && <> ({lastImport.insertedCount} baris)</>}
+            {lastImport.dateFrom && lastImport.dateTo && (
+              <>
+                {' '}
+                — mencakup{' '}
+                <span className="font-medium text-text">
+                  {new Date(lastImport.dateFrom).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  {' – '}
+                  {new Date(lastImport.dateTo).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
+                </span>
+              </>
+            )}
+          </span>
+        ) : (
+          <span>Belum pernah ada Import ESPK</span>
+        )}
+      </div>
 
       <MaintenanceSummaryCards summary={kpiSummary} isLoading={kpiLoading} />
 

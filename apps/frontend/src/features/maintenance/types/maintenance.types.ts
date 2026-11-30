@@ -247,3 +247,13 @@ export interface UpdateEspkImportRowPayload {
   failureCategory?: FailureCategory;
   failureMode?: FailureMode;
 }
+
+// Info "Data terakhir diupdate ..." + rentang tanggal data, di atas list Corrective Maintenance —
+// semua field null kalau belum pernah ada Import ESPK yang commit.
+export interface EspkLastImportInfo {
+  committedAt: string | null;
+  filename: string | null;
+  insertedCount: number | null;
+  dateFrom: string | null;
+  dateTo: string | null;
+}
