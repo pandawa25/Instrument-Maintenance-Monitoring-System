@@ -64,7 +64,7 @@ describe('DashboardRepository.getMaintenanceCountByArea — filter tanggal (Date
 
     expect(prisma.correctiveMaintenance.groupBy).toHaveBeenCalledWith({
       by: ['areaId'],
-      where: { deletedAt: null },
+      where: { deletedAt: null, areaId: { not: null } },
       _count: { _all: true },
     });
   });
@@ -78,9 +78,23 @@ describe('DashboardRepository.getMaintenanceCountByArea — filter tanggal (Date
 
     expect(prisma.correctiveMaintenance.groupBy).toHaveBeenCalledWith({
       by: ['areaId'],
-      where: { deletedAt: null, maintenanceDate: { gte: from, lte: to } },
+      where: { deletedAt: null, areaId: { not: null }, maintenanceDate: { gte: from, lte: to } },
       _count: { _all: true },
     });
+  });
+
+  it('baris "Perlu Review" (areaId null) dikecualikan dari hasil', async () => {
+    const { repository, prisma } = buildRepository();
+    (prisma.correctiveMaintenance.groupBy as jest.Mock).mockResolvedValueOnce([
+      { areaId: 'area-1', _count: { _all: 3 } },
+    ]);
+    (prisma.area.findMany as jest.Mock).mockResolvedValueOnce([
+      { id: 'area-1', areaCode: 'A1', areaName: 'Area 1' },
+    ]);
+
+    const result = await repository.getMaintenanceCountByArea();
+
+    expect(result).toEqual([{ areaCode: 'A1', areaName: 'Area 1', count: 3 }]);
   });
 });
 

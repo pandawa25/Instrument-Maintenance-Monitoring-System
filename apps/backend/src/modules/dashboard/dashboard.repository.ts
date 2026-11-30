@@ -74,17 +74,26 @@ export class DashboardRepository {
   async getMaintenanceCountByArea(from?: Date, to?: Date) {
     const grouped = await this.prisma.correctiveMaintenance.groupBy({
       by: ['areaId'],
-      where: { deletedAt: null, ...(from && to ? { maintenanceDate: { gte: from, lte: to } } : {}) },
+      // areaId nullable sejak fitur "Perlu Review" (baris hasil Import ESPK yang equipment-nya
+      // belum dihubungkan, lihat CorrectiveMaintenance.needsReview) — dikecualikan di sini,
+      // sama seperti getFailuresInPeriod(): tidak bisa diatribusikan ke area manapun sampai
+      // dilengkapi lewat edit biasa.
+      where: {
+        deletedAt: null,
+        areaId: { not: null },
+        ...(from && to ? { maintenanceDate: { gte: from, lte: to } } : {}),
+      },
       _count: { _all: true },
     });
+    const groupedWithArea = grouped as (typeof grouped[number] & { areaId: string })[];
 
     const areas = await this.prisma.area.findMany({
-      where: { id: { in: grouped.map((g) => g.areaId) } },
+      where: { id: { in: groupedWithArea.map((g) => g.areaId) } },
       select: { id: true, areaCode: true, areaName: true },
     });
     const areaMap = new Map(areas.map((a) => [a.id, a]));
 
-    return grouped.map((g) => ({
+    return groupedWithArea.map((g) => ({
       areaCode: areaMap.get(g.areaId)?.areaCode ?? '-',
       areaName: areaMap.get(g.areaId)?.areaName ?? '-',
       count: g._count._all,
@@ -187,11 +196,19 @@ export class DashboardRepository {
   async getMaintenanceCountByFailureCategory(from?: Date, to?: Date) {
     const grouped = await this.prisma.correctiveMaintenance.groupBy({
       by: ['failureCategory'],
-      where: { deletedAt: null, ...(from && to ? { maintenanceDate: { gte: from, lte: to } } : {}) },
+      // failureCategory nullable sejak fitur "Perlu Review" — dikecualikan di sini supaya
+      // tidak muncul sebagai kategori "null" yang membingungkan di chart (sama seperti
+      // getMaintenanceCountByArea()); baris itu baru ikut dihitung setelah dilengkapi.
+      where: {
+        deletedAt: null,
+        failureCategory: { not: null },
+        ...(from && to ? { maintenanceDate: { gte: from, lte: to } } : {}),
+      },
       _count: { _all: true },
     });
+    const groupedWithCategory = grouped as (typeof grouped[number] & { failureCategory: NonNullable<(typeof grouped)[number]['failureCategory']> })[];
 
-    return grouped.map((g) => ({ category: g.failureCategory, count: g._count._all }));
+    return groupedWithCategory.map((g) => ({ category: g.failureCategory, count: g._count._all }));
   }
 
   // CANCELLED sengaja TIDAK dihitung di sini sama sekali (bukan completed, bukan pending,
