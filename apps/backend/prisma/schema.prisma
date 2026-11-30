@@ -521,10 +521,13 @@ model CorrectiveMaintenance {
   // e-SPK eksternal (bukan di-generate oleh sistem ini). Unik supaya tiap pekerjaan tetap
   // punya 1 identitas yang bisa ditelusuri balik ke sistem e-SPK sumbernya.
   // NULLABLE di level DB (meski WAJIB diisi di CreateMaintenanceDto untuk record baru) —
-  // supaya deploy via `prisma db push` (lihat docker/Dockerfile.backend) tidak gagal kalau
-  // tabel sudah berisi data lama yang belum punya nomor e-SPK; data lama tersebut tetap
-  // NULL sampai dikoreksi manual lewat form edit. Unique index Postgres mengizinkan banyak
-  // baris NULL sekaligus, jadi ini aman.
+  // supaya migrasi yang menambahkan kolom ini (lihat docker/Dockerfile.backend, deploy pakai
+  // `prisma migrate deploy`, BUKAN `db push`) tidak gagal kalau tabel sudah berisi data lama
+  // yang belum punya nomor e-SPK; data lama tersebut tetap NULL sampai dikoreksi manual lewat
+  // form edit. Unique index Postgres mengizinkan banyak baris NULL sekaligus, jadi ini aman.
+  // PENTING: setiap perubahan di file ini WAJIB disertai file migration baru di
+  // prisma/migrations/ — `migrate deploy` HANYA menjalankan migration yang sudah ada secara
+  // berurutan, tidak menyamakan skema otomatis seperti `db push`.
   // Ini BUKAN field yang sama dengan workOrderNumber di bawah (itu referensi WO dari ERP/SAP PM,
   // juga manual & terpisah — keduanya referensi ke sistem eksternal yang berbeda).
   spkNumber          String?           @unique @map("spk_number") @db.VarChar(50)
@@ -543,7 +546,7 @@ model CorrectiveMaintenance {
   // kolom "Tag Number" di List/Detail/Excel/Dashboard selama belum dihubungkan manual lewat
   // edit; TIDAK dihapus otomatis setelah equipment terhubung (riwayat Tag Number asal import).
   importedTagNumberRaw String?         @map("imported_tag_number_raw") @db.VarChar(100)
-  areaId             String?           @map("area_id") @db.Uuid
+  areaId               String?           @map("area_id") @db.Uuid
   failureCategory    FailureCategory?  @map("failure_category")
   // Opsional (record lama NULL) — lihat enum FailureMode.
   failureMode        FailureMode?      @map("failure_mode")
