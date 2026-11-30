@@ -24,11 +24,15 @@ const SEVERITY_ICON: Record<ImportRowSeverity, React.ReactNode> = {
 };
 
 // Import ESPK — bulk import dari export sistem e-SPK eksternal ("Draft SPK", 26 kolom, header
-// baris dideteksi otomatis). Beda dari Import Work Order (ERP): equipmentId/technicianId/
-// failureCategory WAJIB diisi (NOT NULL di skema), jadi baris yang belum lengkap TETAP error
-// sampai dilengkapi manual di sini (lihat EspkImportRowEditor) — tidak ada "commit dulu, link
-// belakangan" seperti Antrian Belum Terhubung di Work Order. Kunci dedup: nomor ESPK (Reg
-// Number) — kalau sudah ada di sistem, baris otomatis dilewati saat commit (lihat skippedRows).
+// baris dideteksi otomatis). Dua kelas baris tidak lengkap (keputusan 30 Nov 2026):
+// - ERROR (maintenanceDate/problemDescription kosong): baris diblok total, tidak bisa commit
+//   sampai dilengkapi lewat EspkImportRowEditor.
+// - WARNING (equipmentId/technicianId/failureCategory kosong): baris TETAP bisa di-commit —
+//   bisa dilengkapi sekarang (opsional, editor sama) ATAU dibiarkan, ditandai "Perlu Review"
+//   di tabel Corrective Maintenance dan dilengkapi belakangan lewat edit biasa (pola yang sama
+//   dengan Antrian Belum Terhubung di Work Order).
+// Kunci dedup: nomor ESPK (Reg Number) — kalau sudah ada di sistem, baris otomatis dilewati
+// saat commit (lihat skippedRows).
 export function EspkImportDialog({ open, onOpenChange }: Props) {
   const [step, setStep] = useState<Step>('select');
   const [file, setFile] = useState<File | null>(null);
@@ -70,7 +74,7 @@ export function EspkImportDialog({ open, onOpenChange }: Props) {
     try {
       const result = await previewMutation.mutateAsync(file);
       setPreview(result);
-      setSeverityFilter(result.errorRows > 0 ? 'ERROR' : undefined);
+      setSeverityFilter(result.errorRows > 0 ? 'ERROR' : result.warningRows > 0 ? 'WARNING' : undefined);
       setRowsPage(1);
       setStep('preview');
     } catch (err: any) {
@@ -111,8 +115,8 @@ export function EspkImportDialog({ open, onOpenChange }: Props) {
             <div className="rounded-lg border border-dashed border-border bg-surface-2/60 p-4 text-sm text-text">
               Upload file export asli dari sistem e-SPK ("Draft SPK", maks 5MB) — struktur kolom tidak perlu diedit
               dulu. Baris dengan nomor ESPK yang sudah ada di sistem otomatis dilewati (tidak ditulis ulang). Baris
-              baru yang Tag Number / Teknisi / Failure Category-nya belum cocok harus dilengkapi manual di layar
-              berikutnya sebelum bisa commit.
+              baru yang Tag Number / Teknisi / Failure Category-nya belum cocok tetap bisa di-commit — bisa
+              dilengkapi sekarang, atau dibiarkan dan ditandai "Perlu Review" untuk dilengkapi belakangan.
             </div>
             <input
               ref={fileInputRef}
@@ -130,7 +134,7 @@ export function EspkImportDialog({ open, onOpenChange }: Props) {
 
         {step === 'preview' && preview && (
           <div className="space-y-4">
-            <div className="grid grid-cols-5 gap-2 text-center text-sm">
+            <div className="grid grid-cols-6 gap-2 text-center text-sm">
               <div className="rounded-lg border border-border bg-surface-2/60 p-2">
                 <div className="text-lg font-semibold text-text">{preview.totalRows}</div>
                 <div className="text-xs text-text-muted">Total baris</div>
@@ -145,6 +149,14 @@ export function EspkImportDialog({ open, onOpenChange }: Props) {
               </button>
               <button
                 type="button"
+                onClick={() => handleFilterChange('WARNING')}
+                className={`rounded-lg border p-2 transition-colors ${severityFilter === 'WARNING' ? 'border-primary bg-primary/10' : 'border-border bg-surface-2/60'}`}
+              >
+                <div className="text-lg font-semibold text-warning">{preview.warningRows}</div>
+                <div className="text-xs text-text-muted">Perlu Review</div>
+              </button>
+              <button
+                type="button"
                 onClick={() => handleFilterChange('ERROR')}
                 className={`rounded-lg border p-2 transition-colors ${severityFilter === 'ERROR' ? 'border-primary bg-primary/10' : 'border-border bg-surface-2/60'}`}
               >
@@ -156,15 +168,22 @@ export function EspkImportDialog({ open, onOpenChange }: Props) {
                 <div className="text-xs text-text-muted">Dilewati (sudah ada)</div>
               </div>
               <div className="rounded-lg border border-border bg-surface-2/60 p-2">
-                <div className="text-lg font-semibold text-text">{preview.okRows - preview.skippedRows}</div>
+                <div className="text-lg font-semibold text-text">{preview.okRows + preview.warningRows - preview.skippedRows}</div>
                 <div className="text-xs text-text-muted">Akan diimpor</div>
               </div>
             </div>
 
             {preview.errorRows > 0 && (
               <p className="text-sm text-danger">
-                Masih ada {preview.errorRows} baris error — lengkapi dulu equipment/teknisi/failure category-nya di
-                bawah. Commit tidak bisa dilakukan sampai semua error selesai.
+                Masih ada {preview.errorRows} baris error — lengkapi dulu Issued Date/Malfunction Report-nya di file
+                sumber. Commit tidak bisa dilakukan sampai semua error selesai.
+              </p>
+            )}
+            {preview.errorRows === 0 && preview.warningRows > 0 && (
+              <p className="text-sm text-warning">
+                Ada {preview.warningRows} baris dengan equipment/teknisi/failure category belum lengkap — boleh
+                dilengkapi sekarang di bawah, atau tetap di-commit dan ditandai "Perlu Review" untuk dilengkapi
+                belakangan.
               </p>
             )}
 
@@ -190,7 +209,9 @@ export function EspkImportDialog({ open, onOpenChange }: Props) {
                           </p>
                           <p className="truncate text-xs text-text-muted">{row.raw.problemDescription || '—'}</p>
                           {row.messages.length > 0 && (
-                            <ul className="mt-0.5 space-y-0.5 text-xs text-danger">
+                            <ul
+                              className={`mt-0.5 space-y-0.5 text-xs ${row.severity === 'WARNING' ? 'text-warning' : 'text-danger'}`}
+                            >
                               {row.messages.map((m, idx) => (
                                 <li key={idx}>{m}</li>
                               ))}
@@ -198,7 +219,7 @@ export function EspkImportDialog({ open, onOpenChange }: Props) {
                           )}
                         </div>
                       </div>
-                      {row.severity === 'ERROR' && !row.raw.isDuplicate && (
+                      {(row.severity === 'ERROR' || row.severity === 'WARNING') && !row.raw.isDuplicate && (
                         <EspkImportRowEditor batchId={preview.batchId} row={row} />
                       )}
                     </li>
@@ -269,7 +290,9 @@ export function EspkImportDialog({ open, onOpenChange }: Props) {
                 Upload File Lain
               </Button>
               <Button type="button" onClick={handleCommit} disabled={!preview?.canCommit || commitMutation.isPending}>
-                {commitMutation.isPending ? 'Menyimpan...' : `Commit ${preview ? preview.okRows - preview.skippedRows : 0} Baris Baru`}
+                {commitMutation.isPending
+                  ? 'Menyimpan...'
+                  : `Commit ${preview ? preview.okRows + preview.warningRows - preview.skippedRows : 0} Baris Baru`}
               </Button>
             </>
           )}

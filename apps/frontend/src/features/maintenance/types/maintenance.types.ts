@@ -71,18 +71,22 @@ export interface Maintenance {
   // catatan di schema.prisma. Record baru selalu diisi (wajib di form create).
   spkNumber: string | null;
   maintenanceDate: string;
-  equipment: EquipmentRef;
-  area: AreaRef;
-  failureCategory: FailureCategory;
+  // Nullable sejak fitur "Perlu Review" (hasil Import ESPK yang belum lengkap tetap di-commit,
+  // lihat needsReview di bawah) — record input manual lewat form selalu lengkap.
+  equipment: EquipmentRef | null;
+  area: AreaRef | null;
+  failureCategory: FailureCategory | null;
   failureMode: FailureMode | null;
   problemDescription: string;
   rootCause: string | null;
   actionTaken: string | null;
   downtimeHours: string | number | null;
-  technician: TechnicianRef;
+  technician: TechnicianRef | null;
   additionalTechnicians: TechnicianRef[];
   priority: MaintenancePriority;
   status: MaintenanceStatus;
+  /** true = equipment/teknisi/failure category belum lengkap — hasil Import ESPK, perlu dilengkapi. */
+  needsReview: boolean;
   isHighlighted: boolean;
   completionDate: string | null;
   createdBy: TechnicianRef;
@@ -153,6 +157,8 @@ export interface MaintenanceQueryParams {
   /** Kolom sorting tabel — harus ada di whitelist SORTABLE_FIELDS backend (lihat maintenance.repository.ts). */
   sortBy?: MaintenanceSortableField;
   sortOrder?: 'asc' | 'desc';
+  /** true = hanya baris "Perlu Review" (equipment/teknisi/failure category belum lengkap). */
+  needsReviewOnly?: boolean;
 }
 
 /** Kolom yang boleh dipakai untuk sort — harus sinkron dengan SORTABLE_FIELDS di backend. */

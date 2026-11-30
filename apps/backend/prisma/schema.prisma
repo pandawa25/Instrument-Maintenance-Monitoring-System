@@ -529,16 +529,22 @@ model CorrectiveMaintenance {
   // juga manual & terpisah — keduanya referensi ke sistem eksternal yang berbeda).
   spkNumber          String?           @unique @map("spk_number") @db.VarChar(50)
   maintenanceDate    DateTime          @map("maintenance_date") @db.Date
-  equipmentId        String            @map("equipment_id") @db.Uuid
-  areaId             String            @map("area_id") @db.Uuid
-  failureCategory    FailureCategory   @map("failure_category")
+  // NULLABLE sejak fitur Import ESPK "commit meski belum lengkap" (30 Nov 2026) — baris hasil
+  // import yang Tag Number-nya tidak ketemu di master Instrument TETAP di-commit ke tabel ini
+  // (bukan diblok seperti sebelumnya), dengan equipmentId/areaId kosong + needsReview = true.
+  // Record hasil input manual lewat form (CreateMaintenanceDto) TETAP wajib isi field ini —
+  // nullability di level DB hanya untuk mengakomodasi jalur import, divalidasi di
+  // MaintenanceService/MaintenanceImportService, bukan di constraint DB.
+  equipmentId        String?           @map("equipment_id") @db.Uuid
+  areaId             String?           @map("area_id") @db.Uuid
+  failureCategory    FailureCategory?  @map("failure_category")
   // Opsional (record lama NULL) — lihat enum FailureMode.
   failureMode        FailureMode?      @map("failure_mode")
   problemDescription String            @map("problem_description") @db.VarChar(1000)
   rootCause          String?           @map("root_cause") @db.VarChar(1000)
   actionTaken        String?           @map("action_taken") @db.VarChar(1000)
   downtimeHours      Decimal?          @map("downtime_hours") @db.Decimal(6, 2)
-  technicianId       String            @map("technician_id") @db.Uuid
+  technicianId       String?           @map("technician_id") @db.Uuid
   // Reuse enum Criticality (HIGH/MEDIUM/LOW) yang sudah dipakai di Equipment — skala yang sama,
   // tidak perlu enum terpisah.
   priority           Criticality       @default(MEDIUM)
@@ -553,6 +559,12 @@ model CorrectiveMaintenance {
   // berubah ke COMPLETED atau CANCELLED (lihat MaintenanceService.update()) — highlight
   // dianggap "selesai jadi issue" begitu pekerjaan tidak lagi open/in-progress.
   isHighlighted      Boolean           @default(false) @map("is_highlighted")
+  // Perlu Review — true kalau equipmentId/technicianId/failureCategory BELUM lengkap (lihat
+  // catatan nullability di atas). Satu-satunya cara jadi true: hasil Import ESPK yang Tag
+  // Number/teknisi/failure category-nya tidak bisa di-resolve otomatis. Otomatis balik jadi
+  // false begitu ketiga field itu terisi lengkap lewat PATCH /maintenance/:id biasa (lihat
+  // MaintenanceService.update()) — tidak ada endpoint/aksi "selesai review" terpisah.
+  needsReview        Boolean           @default(false) @map("needs_review")
   // Referensi Notifikasi & Work Order dari ERP (mis. SAP PM) — dicatat manual
   // setelah diterbitkan di sana, bukan dikelola sebagai workflow internal
   // aplikasi ini. Semua nullable & free-text (status WO/notifikasi bervariasi
@@ -576,9 +588,9 @@ model CorrectiveMaintenance {
   updatedAt          DateTime          @updatedAt @map("updated_at")
   deletedAt          DateTime?         @map("deleted_at")
 
-  equipment            Equipment   @relation(fields: [equipmentId], references: [id])
-  area                 Area        @relation(fields: [areaId], references: [id])
-  technician           User        @relation("TechnicianMaintenance", fields: [technicianId], references: [id])
+  equipment            Equipment?  @relation(fields: [equipmentId], references: [id])
+  area                 Area?       @relation(fields: [areaId], references: [id])
+  technician           User?       @relation("TechnicianMaintenance", fields: [technicianId], references: [id])
   createdBy            User        @relation("CreatedByMaintenance", fields: [createdById], references: [id])
   materials            CorrectiveMaintenanceMaterial[]
   additionalTechnicians CorrectiveMaintenanceTechnician[]
@@ -597,6 +609,7 @@ model CorrectiveMaintenance {
   // punya syntax partial index, jadi WHERE is_highlighted = true AND deleted_at IS NULL
   // ditambahkan lewat raw SQL di migration).
   @@index([isHighlighted])
+  @@index([needsReview])
   @@map("corrective_maintenance")
 }
 

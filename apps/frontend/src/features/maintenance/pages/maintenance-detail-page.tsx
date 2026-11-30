@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Wrench } from 'lucide-react';
+import { ArrowLeft, Pencil, Wrench, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/shared/page-header';
@@ -42,7 +42,7 @@ export function MaintenanceDetailPage() {
     toggleMutation: highlightMutation,
     getId: (item) => item.id,
     getIsHighlighted: (item) => item.isHighlighted,
-    getLabel: (item) => item.spkNumber ?? item.equipment.tagNumber,
+    getLabel: (item) => item.spkNumber ?? item.equipment?.tagNumber ?? 'maintenance ini',
   });
 
   function backToList() {
@@ -92,11 +92,23 @@ export function MaintenanceDetailPage() {
   const fields: DetailField[] = [
     { section: 'Info Utama', label: 'No. e-SPK', value: maintenance.spkNumber },
     { section: 'Info Utama', label: 'Maintenance Date', value: new Date(maintenance.maintenanceDate).toLocaleDateString('id-ID') },
-    { section: 'Info Utama', label: 'Equipment', value: `${maintenance.equipment.tagNumber} — ${maintenance.equipment.service}` },
-    { section: 'Info Utama', label: 'Area', value: `${maintenance.area.areaCode} — ${maintenance.area.areaName}` },
-    { section: 'Info Utama', label: 'Failure Category', value: failureCategoryLabel(maintenance.failureCategory) },
+    {
+      section: 'Info Utama',
+      label: 'Equipment',
+      value: maintenance.equipment ? `${maintenance.equipment.tagNumber} — ${maintenance.equipment.service}` : null,
+    },
+    {
+      section: 'Info Utama',
+      label: 'Area',
+      value: maintenance.area ? `${maintenance.area.areaCode} — ${maintenance.area.areaName}` : null,
+    },
+    {
+      section: 'Info Utama',
+      label: 'Failure Category',
+      value: maintenance.failureCategory ? failureCategoryLabel(maintenance.failureCategory) : null,
+    },
     { section: 'Info Utama', label: 'Failure Mode', value: failureModeLabel(maintenance.failureMode) },
-    { section: 'Info Utama', label: 'Technician / PIC', value: maintenance.technician.fullName },
+    { section: 'Info Utama', label: 'Technician / PIC', value: maintenance.technician?.fullName ?? null },
     {
       section: 'Info Utama',
       label: 'Technician Tambahan',
@@ -178,8 +190,8 @@ export function MaintenanceDetailPage() {
 
       <PageHeader
         icon={Wrench}
-        title={maintenance.spkNumber || maintenance.equipment.tagNumber}
-        description={maintenance.equipment.tagNumber}
+        title={maintenance.spkNumber || maintenance.equipment?.tagNumber || 'Corrective Maintenance'}
+        description={maintenance.equipment?.tagNumber ?? 'Perlu Review — equipment belum dihubungkan'}
         action={
           mode === 'view' && canEdit ? (
             <Button onClick={() => setMode('edit')}>
@@ -193,6 +205,16 @@ export function MaintenanceDetailPage() {
       <Card className="p-5">
         {mode === 'view' ? (
           <>
+            {maintenance.needsReview && (
+              <div className="mb-4 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm text-warning">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <strong>Perlu Review</strong> — hasil Import ESPK, sebagian data (equipment/teknisi/failure category)
+                  belum lengkap. Klik <strong>Edit</strong> untuk melengkapi/menghubungkan equipment; status ini akan
+                  otomatis hilang begitu ketiganya terisi.
+                </span>
+              </div>
+            )}
             <div className="mb-4 flex items-center gap-2">
               <StatusBadge value={maintenance.status} />
               <StatusBadge value={maintenance.priority} />

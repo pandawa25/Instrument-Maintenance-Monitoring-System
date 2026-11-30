@@ -656,7 +656,7 @@ export class DashboardService {
       id: row.id,
       maintenanceDate: row.maintenanceDate,
       equipment: row.equipment,
-      areaCode: row.area.areaCode,
+      areaCode: row.area?.areaCode ?? '—',
       failureCategory: row.failureCategory,
       status: row.status,
     }));

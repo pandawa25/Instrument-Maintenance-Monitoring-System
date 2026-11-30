@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Pencil, Trash2, Eye, PackageSearch, Wrench } from 'lucide-react';
+import { Pencil, Trash2, Eye, PackageSearch, Wrench, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { LoadingState } from '@/components/shared/loading-state';
@@ -111,16 +111,27 @@ export function MaintenanceTable({
             </td>
             <td className="px-4 py-2.5 text-text-muted">{renderDurasi(item)}</td>
             <td className="min-w-[140px] px-4 py-2.5 font-mono text-xs">
-              <Link
-                to={`/maintenance-history?equipmentId=${item.equipment.id}`}
-                className="text-text hover:text-primary hover:underline"
-                title={`Lihat history maintenance ${item.equipment.tagNumber}`}
-              >
-                {item.equipment.tagNumber}
-              </Link>
+              {item.equipment ? (
+                <Link
+                  to={`/maintenance-history?equipmentId=${item.equipment.id}`}
+                  className="text-text hover:text-primary hover:underline"
+                  title={`Lihat history maintenance ${item.equipment.tagNumber}`}
+                >
+                  {item.equipment.tagNumber}
+                </Link>
+              ) : (
+                <span className="text-text-muted" title="Equipment belum dihubungkan — Perlu Review">
+                  —
+                </span>
+              )}
             </td>
             <td className="max-w-xs truncate px-4 py-2.5 text-text-muted" title={item.problemDescription}>
               <span className="inline-flex items-center gap-1.5">
+                {item.needsReview && (
+                  <span title="Perlu Review — ada data yang belum lengkap (equipment/teknisi/failure category)">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
+                  </span>
+                )}
                 {item.needsSparePart && (
                   <span title="Butuh spare part / material">
                     <PackageSearch className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -135,7 +146,7 @@ export function MaintenanceTable({
             <td className="px-4 py-2.5">
               <StatusBadge value={item.status} />
             </td>
-            <td className="px-4 py-2.5 text-text-muted">{item.technician.fullName}</td>
+            <td className="px-4 py-2.5 text-text-muted">{item.technician?.fullName ?? '—'}</td>
             <td className="px-4 py-2.5">
               <div className="flex justify-end gap-1">
                 <Button variant="ghost" size="icon" onClick={() => onView(item)} title="View detail" aria-label="View detail">

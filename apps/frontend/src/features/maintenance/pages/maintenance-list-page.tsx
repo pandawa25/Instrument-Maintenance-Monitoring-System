@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Wrench, Download, RotateCcw, UploadCloud, History } from 'lucide-react';
+import { Plus, Wrench, Download, RotateCcw, UploadCloud, History, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -16,6 +16,7 @@ import {
   useMaintenanceList,
   useDeleteMaintenance,
   useMaintenanceKpiSummary,
+  useMaintenanceNeedsReviewCount,
   useMaintenanceStatusCounts,
   useSetMaintenanceHighlighted,
 } from '../hooks/use-maintenance';
@@ -47,6 +48,11 @@ const DEFAULT_PARAMS: MaintenanceQueryParams = {
   dateField: 'maintenanceDate',
   sortBy: 'maintenanceDate',
   sortOrder: 'desc',
+  // Harus ada di DEFAULT_PARAMS (meski undefined) supaya useQueryParamsState ikut membaca
+  // key ini balik dari URL — hook itu hanya meng-enumerasi key yang ada di objek default
+  // (lihat use-query-params-state.ts), key yang tidak terdaftar di sini akan selalu hilang
+  // lagi di render berikutnya walau sempat ditulis ke URL.
+  needsReviewOnly: undefined,
 };
 
 export function MaintenanceListPage() {
@@ -78,6 +84,7 @@ export function MaintenanceListPage() {
   const { data, isLoading } = useMaintenanceList(params);
   const { data: kpiSummary, isLoading: kpiLoading } = useMaintenanceKpiSummary();
   const { data: statusCounts } = useMaintenanceStatusCounts(params);
+  const { data: needsReviewCount } = useMaintenanceNeedsReviewCount();
   const { data: areas } = useAreasLookup();
   const { data: lastImport } = useEspkLastImportInfo();
   const deleteMutation = useDeleteMaintenance();
@@ -86,12 +93,12 @@ export function MaintenanceListPage() {
     toggleMutation: highlightMutation,
     getId: (item) => item.id,
     getIsHighlighted: (item) => item.isHighlighted,
-    getLabel: (item) => item.spkNumber ?? item.equipment.tagNumber,
+    getLabel: (item) => item.spkNumber ?? item.equipment?.tagNumber ?? 'maintenance ini',
   });
   const { deletingItem, setDeletingItem, confirmDelete } = useCrudDelete<Maintenance>({
     deleteMutation,
     getId: (item) => item.id,
-    successMessage: (item) => `Data maintenance "${item.spkNumber ?? item.equipment.tagNumber}" berhasil dihapus`,
+    successMessage: (item) => `Data maintenance "${item.spkNumber ?? item.equipment?.tagNumber ?? '-'}" berhasil dihapus`,
     errorMessage: 'Gagal menghapus data maintenance',
   });
 
@@ -169,11 +176,27 @@ export function MaintenanceListPage() {
       <MaintenanceSummaryCards summary={kpiSummary} isLoading={kpiLoading} />
 
       <Card>
-        <MaintenanceStatusTabs
-          value={params.status ?? ''}
-          counts={statusCounts}
-          onChange={(status) => setParams((p) => ({ ...p, status, page: 1 }))}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 pt-3">
+          <MaintenanceStatusTabs
+            value={params.status ?? ''}
+            counts={statusCounts}
+            onChange={(status) => setParams((p) => ({ ...p, status, page: 1 }))}
+          />
+
+          {Boolean(needsReviewCount) && (
+            <button
+              type="button"
+              onClick={() => setParams((p) => ({ ...p, needsReviewOnly: !p.needsReviewOnly || undefined, page: 1 }))}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                params.needsReviewOnly ? 'bg-warning text-white' : 'bg-warning/10 text-warning hover:bg-warning/20'
+              }`}
+              title="Baris hasil Import ESPK yang equipment/teknisi/failure category-nya belum lengkap"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Perlu Review ({needsReviewCount})
+            </button>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-end gap-3 border-b border-border p-4">
           <SearchInput
@@ -285,7 +308,7 @@ export function MaintenanceListPage() {
         open={Boolean(deletingItem)}
         onOpenChange={(open) => !open && setDeletingItem(null)}
         title="Hapus Data Maintenance"
-        description={`Data corrective maintenance ${deletingItem?.spkNumber ? `"${deletingItem.spkNumber}" ` : ''}untuk equipment "${deletingItem?.equipment.tagNumber}" akan dihapus.`}
+        description={`Data corrective maintenance ${deletingItem?.spkNumber ? `"${deletingItem.spkNumber}" ` : ''}untuk equipment "${deletingItem?.equipment?.tagNumber ?? '-'}" akan dihapus.`}
         loading={deleteMutation.isPending}
         onConfirm={confirmDelete}
       />

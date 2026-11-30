@@ -230,7 +230,11 @@ export class DashboardRepository {
 
   async getFailuresInPeriod(since: Date) {
     return this.prisma.correctiveMaintenance.findMany({
-      where: { deletedAt: null, maintenanceDate: { gte: since }, status: 'COMPLETED' },
+      // equipmentId: { not: null } — kecualikan baris "Perlu Review" (hasil Import ESPK yang
+      // equipment-nya belum dihubungkan, lihat CorrectiveMaintenance.needsReview) dari
+      // perhitungan KPI per-equipment/per-area: tidak bisa diatribusikan ke equipment manapun
+      // sampai dilengkapi lewat edit biasa.
+      where: { deletedAt: null, maintenanceDate: { gte: since }, status: 'COMPLETED', equipmentId: { not: null } },
       select: {
         maintenanceDate: true,
         downtimeHours: true,

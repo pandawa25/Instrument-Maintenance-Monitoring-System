@@ -17,6 +17,7 @@ function cleanParams(params: MaintenanceQueryParams) {
     priority: params.priority || undefined,
     dateFrom: params.dateFrom || undefined,
     dateTo: params.dateTo || undefined,
+    needsReviewOnly: params.needsReviewOnly || undefined,
   };
 }
 

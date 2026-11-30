@@ -18,14 +18,16 @@ export interface HistoryMaterial {
 
 export interface CorrectiveDetail {
   spkNumber: string | null;
-  failureCategory: string;
+  // Nullable sejak fitur "Perlu Review" (30 Nov 2026) — baris hasil Import ESPK bisa belum
+  // punya failureCategory/technician terisi (lihat CorrectiveMaintenance.needsReview).
+  failureCategory: string | null;
   failureMode: string | null;
   priority: string;
   problemDescription: string;
   rootCause: string | null;
   actionTaken: string | null;
   downtimeHours: number | null;
-  technician: string;
+  technician: string | null;
   additionalTechnicians: string[];
   completionDate: string | null;
   workOrderNumber: string | null;
@@ -90,7 +92,7 @@ export interface CorrectiveRow {
   spkNumber: string | null;
   maintenanceDate: Date;
   completionDate: Date | null;
-  failureCategory: string;
+  failureCategory: string | null;
   failureMode?: string | null;
   priority: string;
   status: string;
@@ -102,7 +104,7 @@ export interface CorrectiveRow {
   workOrderNumber: string | null;
   notificationNumber: string | null;
   createdAt: Date;
-  technician: { fullName: string };
+  technician: { fullName: string } | null;
   additionalTechnicians: { user: { fullName: string } }[];
   materials: {
     quantity: unknown; // Prisma Decimal
@@ -168,7 +170,7 @@ export function buildCorrectiveEvent(row: CorrectiveRow): HistoryEvent {
       rootCause: row.rootCause,
       actionTaken: row.actionTaken,
       downtimeHours: toNumber(row.downtimeHours),
-      technician: row.technician.fullName,
+      technician: row.technician?.fullName ?? null,
       additionalTechnicians: row.additionalTechnicians.map((t) => t.user.fullName),
       completionDate: row.completionDate ? toDateOnly(row.completionDate) : null,
       workOrderNumber: row.workOrderNumber,

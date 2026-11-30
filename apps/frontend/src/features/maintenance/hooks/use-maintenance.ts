@@ -47,6 +47,14 @@ export function useMaintenanceStatusCounts(params: MaintenanceQueryParams) {
   });
 }
 
+/** Badge count untuk tab "Perlu Review" — pola sama dengan useWorkOrderUnmatchedCount. */
+export function useMaintenanceNeedsReviewCount() {
+  return useQuery({
+    queryKey: [MAINTENANCE_KEY, 'needs-review-count'],
+    queryFn: async () => (await fetchMaintenance({ page: 1, limit: 1, needsReviewOnly: true })).meta.total,
+  });
+}
+
 export function useCreateMaintenance() {
   const queryClient = useQueryClient();
   return useMutation({

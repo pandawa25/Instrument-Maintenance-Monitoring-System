@@ -14,9 +14,12 @@ import { buildPaginationMeta, PaginatedResult } from '../../common/dto/paginatio
 import { validateCompletionDateRequirement, validateStatusTransition } from './maintenance-status.util';
 
 type MaintenanceWithRelations = CorrectiveMaintenance & {
-  equipment: { id: string; tagNumber: string; service: string };
-  area: { id: string; areaCode: string; areaName: string };
-  technician: { id: string; fullName: string };
+  // Nullable sejak fitur "Perlu Review" (30 Nov 2026) — baris hasil Import ESPK yang Tag
+  // Number/teknisi-nya belum ter-resolve otomatis tetap di-commit dengan relasi ini kosong
+  // (lihat MaintenanceImportService.commitBatch() + needsReview di schema.prisma).
+  equipment: { id: string; tagNumber: string; service: string } | null;
+  area: { id: string; areaCode: string; areaName: string } | null;
+  technician: { id: string; fullName: string } | null;
   createdBy: { id: string; fullName: string };
   materials: {
     id: string;
@@ -57,6 +60,7 @@ export class MaintenanceService {
       additionalTechnicians: (row.additionalTechnicians ?? []).map((t) => t.user),
       priority: row.priority,
       status: row.status,
+      needsReview: row.needsReview,
       isHighlighted: row.isHighlighted,
       completionDate: row.completionDate,
       createdBy: row.createdBy,
@@ -182,7 +186,17 @@ export class MaintenanceService {
       areaId = await this.resolveAreaId(dto.equipmentId); // sync ulang kalau equipment diganti
     }
 
-    await this.repository.update(id, dto, actorId, current.status, areaId);
+    // Perlu Review: begitu equipment/teknisi/failure category (ketiganya, bisa dicicil lewat
+    // beberapa kali PATCH) lengkap, needsReview otomatis balik false — tidak ada endpoint/aksi
+    // "selesai review" terpisah (lihat catatan di schema.prisma CorrectiveMaintenance.needsReview).
+    // Pakai nilai HASIL AKHIR (dto kalau diisi, kalau tidak fallback ke nilai current) supaya PATCH
+    // yang cuma mengisi 1-2 field dari 3 tetap dievaluasi benar.
+    const resultingEquipmentId = dto.equipmentId ?? current.equipment?.id;
+    const resultingTechnicianId = dto.technicianId ?? current.technician?.id;
+    const resultingFailureCategory = dto.failureCategory ?? current.failureCategory;
+    const needsReview = !resultingEquipmentId || !resultingTechnicianId || !resultingFailureCategory;
+
+    await this.repository.update(id, dto, actorId, current.status, areaId, needsReview);
     return this.findOne(id);
   }
 
@@ -231,6 +245,7 @@ export class MaintenanceService {
       { header: 'Tag Number', key: 'tagNumber', width: 16 },
       { header: 'Service', key: 'service', width: 26 },
       { header: 'Area', key: 'area', width: 14 },
+      { header: 'Perlu Review', key: 'needsReview', width: 14 },
       { header: 'Failure Category', key: 'failureCategory', width: 18 },
       { header: 'Failure Mode', key: 'failureMode', width: 18 },
       { header: 'Problem Description', key: 'problemDescription', width: 40 },
@@ -247,15 +262,16 @@ export class MaintenanceService {
       sheet.addRow({
         spkNumber: item.spkNumber,
         maintenanceDate: new Date(item.maintenanceDate).toLocaleDateString('id-ID'),
-        tagNumber: item.equipment.tagNumber,
-        service: item.equipment.service,
-        area: item.area.areaCode,
-        failureCategory: item.failureCategory,
+        tagNumber: item.equipment?.tagNumber ?? '—',
+        service: item.equipment?.service ?? '—',
+        area: item.area?.areaCode ?? '—',
+        needsReview: item.needsReview ? 'Ya' : '',
+        failureCategory: item.failureCategory ?? '—',
         failureMode: item.failureMode ?? '',
         problemDescription: item.problemDescription,
         priority: item.priority,
         status: item.status,
-        pic: item.technician.fullName,
+        pic: item.technician?.fullName ?? '—',
         downtimeHours: item.downtimeHours ?? '',
         completionDate: item.completionDate ? new Date(item.completionDate).toLocaleDateString('id-ID') : '',
         remarks: item.remarks ?? '',

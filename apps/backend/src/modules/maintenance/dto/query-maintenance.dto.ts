@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Criticality, MaintenanceStatus } from '@prisma/client';
-import { IsDateString, IsEnum, IsIn, IsOptional, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsDateString, IsEnum, IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
 
 export const DATE_FIELD_OPTIONS = ['maintenanceDate', 'completionDate'] as const;
@@ -49,4 +50,17 @@ export class QueryMaintenanceDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(Criticality)
   priority?: Criticality;
+
+  @ApiPropertyOptional({
+    description:
+      'true = hanya baris yang perlu dilengkapi (equipment/teknisi/failure category belum ' +
+      'terisi) — hasil Import ESPK yang di-commit tanpa field itu ("Perlu Review")',
+  })
+  @IsOptional()
+  // Query string selalu string ("true"/"false") — Boolean("false") === true di JS, jadi
+  // transform manual di sini, bukan @Type(() => Boolean) bawaan class-transformer (pola sama
+  // dengan QueryWorkOrderDto.unmatchedOnly).
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  needsReviewOnly?: boolean;
 }

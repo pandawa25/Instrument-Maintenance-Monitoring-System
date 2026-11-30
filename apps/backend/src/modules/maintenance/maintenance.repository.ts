@@ -76,6 +76,10 @@ export class MaintenanceRepository {
       where.priority = query.priority;
     }
 
+    if (query.needsReviewOnly) {
+      where.needsReview = true;
+    }
+
     if (query.dateFrom || query.dateTo) {
       // dateField menentukan kolom yang difilter: tanggal mulai (default) atau tanggal selesai.
       // completionDate nullable — otomatis hanya cocok dengan record yang sudah COMPLETED.
@@ -302,23 +306,31 @@ export class MaintenanceRepository {
     rows: {
       spkNumber: string;
       maintenanceDate: Date;
-      equipmentId: string;
-      areaId: string;
-      failureCategory: FailureCategory;
+      equipmentId?: string;
+      areaId?: string;
+      failureCategory?: FailureCategory;
       problemDescription: string;
       actionTaken?: string;
-      technicianId: string;
+      technicianId?: string;
       priority: Criticality;
       status: MaintenanceStatus;
       completionDate?: Date;
       createdById: string;
       importBatchId: string;
+      needsReview: boolean;
     }[],
   ) {
     return this.prisma.correctiveMaintenance.createMany({ data: rows });
   }
 
-  async update(id: string, dto: UpdateMaintenanceDto, actorId: string, previousStatus: string, areaId?: string) {
+  async update(
+    id: string,
+    dto: UpdateMaintenanceDto,
+    actorId: string,
+    previousStatus: string,
+    areaId?: string,
+    needsReview?: boolean,
+  ) {
     const { maintenanceDate, completionDate, notificationDate, workOrderDate, materials, additionalTechnicianIds, ...rest } =
       dto;
     const resolvedCompletionDate = completionDate
@@ -339,6 +351,7 @@ export class MaintenanceRepository {
         data: {
           ...rest,
           ...(areaId ? { areaId } : {}),
+          ...(needsReview !== undefined ? { needsReview } : {}),
           ...(willBeDone ? { isHighlighted: false } : {}),
           maintenanceDate: maintenanceDate ? new Date(maintenanceDate) : undefined,
           completionDate: resolvedCompletionDate,

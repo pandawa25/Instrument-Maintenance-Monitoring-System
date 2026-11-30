@@ -89,14 +89,17 @@ export function MaintenanceForm({ maintenance, onSuccess, onCancel }: Props) {
         ? {
             spkNumber: maintenance.spkNumber ?? '',
             maintenanceDate: maintenance.maintenanceDate.slice(0, 10),
-            equipmentId: maintenance.equipment.id,
-            failureCategory: maintenance.failureCategory,
+            // equipment/failureCategory/technician bisa NULL kalau record ini hasil Import ESPK
+            // yang belum lengkap (needsReview) — fallback '' supaya field-nya tampil kosong
+            // (wajib dipilih user) alih-alih form error.
+            equipmentId: maintenance.equipment?.id ?? '',
+            failureCategory: maintenance.failureCategory ?? '',
             failureMode: maintenance.failureMode ?? '',
             problemDescription: maintenance.problemDescription,
             rootCause: maintenance.rootCause ?? '',
             actionTaken: maintenance.actionTaken ?? '',
             downtimeHours: maintenance.downtimeHours ?? '',
-            technicianId: maintenance.technician.id,
+            technicianId: maintenance.technician?.id ?? '',
             additionalTechnicianIds: maintenance.additionalTechnicians.map((t) => t.id),
             priority: maintenance.priority,
             status: maintenance.status,

@@ -21,8 +21,14 @@ import { buildPaginationMeta, PaginatedResult } from '../../common/dto/paginatio
 const MAX_ROWS = 500;
 const BATCH_EXPIRY_HOURS = 24;
 
-/** Field di payload yang WAJIB terisi sebelum baris (non-duplikat) boleh commit. */
-const REQUIRED_RESOLVED_FIELDS = ['equipmentId', 'technicianId', 'failureCategory'] as const;
+/**
+ * Field "soft" — kalau kosong, baris TETAP di-commit (tidak diblok) tapi ditandai
+ * needsReview = true, supaya dilengkapi/dihubungkan belakangan lewat edit biasa
+ * (lihat MaintenanceService.update(), pola yang sama dengan "Antrian Belum Terhubung"
+ * di modul Work Order). Field di luar daftar ini (maintenanceDate, problemDescription)
+ * tetap "hard" — kosong = ERROR, baris diblok total dari commit.
+ */
+const REVIEWABLE_FIELDS = ['equipmentId', 'technicianId', 'failureCategory'] as const;
 
 /**
  * Bentuk payload yang disimpan di ImportBatchRow.payload (JSON) untuk satu baris Import ESPK.
@@ -77,37 +83,48 @@ export class MaintenanceImportService {
    * dipakai saat preview (pertama kali) MAUPUN setelah PATCH (re-validate field yang baru
    * diisi). Baris isDuplicate SELALU OK (tidak pernah dicek field lain — toh tidak akan
    * di-insert, lihat commitBatch()).
+   *
+   * Dua kelas field kosong (keputusan 30 Nov 2026):
+   * - "Hard" (maintenanceDate, problemDescription): kosong = ERROR, baris diblok total dari
+   *   commit (data sumbernya memang tidak terbaca/tidak ada di file ESPK).
+   * - "Reviewable" (REVIEWABLE_FIELDS — equipmentId/technicianId/failureCategory): kosong =
+   *   WARNING, baris TETAP bisa di-commit dengan field itu NULL + needsReview = true di
+   *   commitBatch(), dilengkapi belakangan lewat edit biasa.
    */
   private computeSeverity(payload: EspkRowPayload): { severity: ImportRowSeverity; messages: string[] } {
     if (payload.isDuplicate) {
       return { severity: 'OK', messages: ['Nomor ESPK ini sudah ada di sistem — baris akan DILEWATI saat commit (tidak ditulis ulang)'] };
     }
 
-    const missing: string[] = [];
+    const missingHard: string[] = [];
+    const missingReviewable: string[] = [];
     const messages: string[] = [];
     if (!payload.maintenanceDate) {
-      missing.push('maintenanceDate');
+      missingHard.push('maintenanceDate');
       messages.push('Kolom "Issued Date" kosong/tidak terbaca di file sumber — baris tidak bisa diimport');
     }
     if (!payload.problemDescription) {
-      missing.push('problemDescription');
+      missingHard.push('problemDescription');
       messages.push('Kolom "Malfunction Report" kosong di file sumber — baris tidak bisa diimport');
     }
     if (!payload.equipmentId) {
-      missing.push('equipmentId');
-      messages.push(`Tag Number "${payload.tagNumberRaw || '(kosong)'}" tidak ditemukan di master Instrument — pilih equipment secara manual`);
+      missingReviewable.push('equipmentId');
+      messages.push(
+        `Tag Number "${payload.tagNumberRaw || '(kosong)'}" tidak ditemukan di master Instrument — bisa dipilih sekarang, atau tetap di-commit dan dilengkapi/dihubungkan belakangan (ditandai Perlu Review)`,
+      );
     }
     if (!payload.technicianId) {
-      missing.push('technicianId');
-      messages.push('Teknisi belum dipilih — ESPK tidak punya data ini, wajib dipilih manual');
+      missingReviewable.push('technicianId');
+      messages.push('Teknisi belum dipilih — bisa dipilih sekarang, atau tetap di-commit dan dilengkapi belakangan (ditandai Perlu Review)');
     }
     if (!payload.failureCategory) {
-      missing.push('failureCategory');
-      messages.push('Failure Category belum dipilih — ESPK tidak punya data ini, wajib dipilih manual');
+      missingReviewable.push('failureCategory');
+      messages.push('Failure Category belum dipilih — bisa dipilih sekarang, atau tetap di-commit dan dilengkapi belakangan (ditandai Perlu Review)');
     }
 
-    payload.missingFields = missing;
-    return { severity: missing.length > 0 ? 'ERROR' : 'OK', messages };
+    payload.missingFields = [...missingHard, ...missingReviewable];
+    const severity: ImportRowSeverity = missingHard.length > 0 ? 'ERROR' : missingReviewable.length > 0 ? 'WARNING' : 'OK';
+    return { severity, messages };
   }
 
   private buildInitialPayload(row: ParsedEspkRow, tagMap: Map<string, { id: string; tagNumber: string }>, isDuplicate: boolean): EspkRowPayload {
@@ -337,29 +354,37 @@ export class MaintenanceImportService {
       .filter((p) => !p.isDuplicate);
     const skippedCount = rows.length - toInsert.length;
 
+    // REVIEWABLE_FIELDS kosong (equipmentId/technicianId/failureCategory) TIDAK lagi memblok
+    // commit (lihat computeSeverity) — baris tetap di-insert dengan field itu NULL + needsReview
+    // = true, dilengkapi belakangan lewat edit biasa (PATCH /maintenance/:id).
     const insertData = toInsert.map((p) => ({
       spkNumber: p.spkNumber,
       maintenanceDate: new Date(p.maintenanceDate as string),
-      equipmentId: p.equipmentId as string,
-      areaId: '', // di-resolve di bawah (denormalisasi dari equipment, konsisten dgn MaintenanceService.resolveAreaId)
-      failureCategory: p.failureCategory as FailureCategory,
+      equipmentId: p.equipmentId ?? undefined,
+      areaId: undefined as string | undefined, // di-resolve di bawah kalau equipmentId ada
+      failureCategory: p.failureCategory ?? undefined,
       problemDescription: p.problemDescription as string,
       actionTaken: p.actionTaken ?? undefined,
-      technicianId: p.technicianId as string,
+      technicianId: p.technicianId ?? undefined,
       priority: p.priority,
       status: p.status,
       completionDate: p.completionDate ? new Date(p.completionDate) : undefined,
       createdById: userId,
       importBatchId: batchId,
+      needsReview: !p.equipmentId || !p.technicianId || !p.failureCategory,
     }));
 
     // areaId didenormalisasi dari equipment (bukan dari teks "Area" ESPK) — konsisten dengan
     // create() biasa lewat form (lihat MaintenanceService.resolveAreaId). 1 query ambil semua
-    // equipment yang relevan sekaligus, bukan N query per baris.
-    const equipmentIds = [...new Set(insertData.map((d) => d.equipmentId))];
-    const equipments = await this.prisma.equipment.findMany({ where: { id: { in: equipmentIds } }, select: { id: true, areaId: true } });
+    // equipment yang relevan sekaligus, bukan N query per baris. Baris TANPA equipmentId
+    // (needsReview) dilewati di sini — areaId-nya tetap NULL sampai equipment dihubungkan.
+    const equipmentIds = [...new Set(insertData.map((d) => d.equipmentId).filter((id): id is string => Boolean(id)))];
+    const equipments: { id: string; areaId: string }[] = equipmentIds.length
+      ? await this.prisma.equipment.findMany({ where: { id: { in: equipmentIds } }, select: { id: true, areaId: true } })
+      : [];
     const areaByEquipmentId = new Map(equipments.map((e: { id: string; areaId: string }) => [e.id, e.areaId]));
     for (const d of insertData) {
+      if (!d.equipmentId) continue;
       const areaId = areaByEquipmentId.get(d.equipmentId);
       if (!areaId) {
         throw new BadRequestException(`Equipment '${d.equipmentId}' pada baris dengan ESPK '${d.spkNumber}' tidak ditemukan lagi — preview ulang`);

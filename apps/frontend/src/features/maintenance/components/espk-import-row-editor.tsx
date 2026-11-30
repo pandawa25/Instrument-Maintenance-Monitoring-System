@@ -14,11 +14,13 @@ interface Props {
 }
 
 /**
- * Form inline untuk melengkapi 1 baris ERROR — satu-satunya cara baris pindah ke OK, karena
- * ESPK tidak menyediakan equipmentId/technicianId/failureCategory (lihat desain 30 Nov 2026:
- * "Technician dikosongi saja" + tag number selalu lewat pencarian manual, exact match saja).
- * Dipakai untuk SEMUA jenis ketidakcocokan Tag Number — baik typo/format kecil maupun teks yang
- * memang bukan tag instrumen (satu picker yang sama, tidak dibedakan di UI).
+ * Form inline untuk melengkapi equipment/teknisi/failure category — dipakai untuk baris ERROR
+ * (field hard kosong, lihat early-return di bawah) MAUPUN baris WARNING (field ini saja yang
+ * kosong, commit TETAP boleh dilakukan tanpa mengisi apa pun di sini — lihat desain 30 Nov 2026:
+ * baris WARNING yang dibiarkan kosong akan tetap ter-commit dan ditandai "Perlu Review",
+ * dilengkapi belakangan lewat edit biasa di halaman Corrective Maintenance). ESPK tidak pernah
+ * menyediakan technicianId, dan tag number selalu lewat pencarian manual, exact match saja —
+ * satu picker yang sama dipakai untuk SEMUA jenis ketidakcocokan Tag Number.
  */
 export function EspkImportRowEditor({ batchId, row }: Props) {
   const { raw } = row;

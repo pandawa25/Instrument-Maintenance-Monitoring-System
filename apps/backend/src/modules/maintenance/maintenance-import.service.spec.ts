@@ -98,7 +98,7 @@ describe('MaintenanceImportService.previewUpload', () => {
     expect(rows[0].action).toBe('NO_CHANGE');
   });
 
-  it('baris baru dengan tag tidak ketemu di master -> ERROR, equipmentId masuk missingFields', async () => {
+  it('baris baru dengan tag tidak ketemu di master -> WARNING (bukan ERROR), tetap bisa commit', async () => {
     const { service, importBatchRepository } = build();
     parseEspkWorkbookAsyncMock.mockResolvedValue([baseParsedRow({ tagNumberRaw: 'TAG-TIDAK-ADA' })]);
     importBatchRepository.createBatchWithRows.mockResolvedValue({
@@ -106,19 +106,19 @@ describe('MaintenanceImportService.previewUpload', () => {
       filename: 'f.xlsx',
       totalRows: 1,
       okRows: 0,
-      warningRows: 0,
-      errorRows: 1,
+      warningRows: 1,
+      errorRows: 0,
       expiresAt: new Date(),
     });
 
     await service.previewUpload(Buffer.from(''), 'f.xlsx', 'user-1');
 
     const rows = importBatchRepository.createBatchWithRows.mock.calls[0][0].rows;
-    expect(rows[0].severity).toBe('ERROR');
+    expect(rows[0].severity).toBe('WARNING');
     expect(rows[0].payload.missingFields).toEqual(expect.arrayContaining(['equipmentId', 'technicianId', 'failureCategory']));
   });
 
-  it('baris dengan tag yang MATCH di master -> equipmentId terisi otomatis dari tagMap', async () => {
+  it('baris dengan tag yang MATCH di master -> equipmentId terisi otomatis dari tagMap, sisanya tetap WARNING', async () => {
     const { service, importBatchRepository, equipmentService } = build();
     equipmentService.findAllActiveEquipmentByTagUpper.mockResolvedValue(
       new Map([['100-PT-201', { id: 'eq-1', tagNumber: '100-PT-201' }]]),
@@ -129,6 +129,29 @@ describe('MaintenanceImportService.previewUpload', () => {
       filename: 'f.xlsx',
       totalRows: 1,
       okRows: 0,
+      warningRows: 1,
+      errorRows: 0,
+      expiresAt: new Date(),
+    });
+
+    await service.previewUpload(Buffer.from(''), 'f.xlsx', 'user-1');
+
+    const rows = importBatchRepository.createBatchWithRows.mock.calls[0][0].rows;
+    expect(rows[0].payload.equipmentId).toBe('eq-1');
+    // WARNING (bukan ERROR) karena technicianId & failureCategory belum ada (ESPK tidak punya data
+    // ini) — baris tetap boleh di-commit, lihat describe('commitBatch') di bawah.
+    expect(rows[0].severity).toBe('WARNING');
+    expect(rows[0].payload.missingFields).toEqual(['technicianId', 'failureCategory']);
+  });
+
+  it('baris dengan Issued Date kosong (hard field) -> tetap ERROR, blokir commit', async () => {
+    const { service, importBatchRepository } = build();
+    parseEspkWorkbookAsyncMock.mockResolvedValue([baseParsedRow({ issuedAt: undefined })]);
+    importBatchRepository.createBatchWithRows.mockResolvedValue({
+      id: 'batch-1',
+      filename: 'f.xlsx',
+      totalRows: 1,
+      okRows: 0,
       warningRows: 0,
       errorRows: 1,
       expiresAt: new Date(),
@@ -137,10 +160,8 @@ describe('MaintenanceImportService.previewUpload', () => {
     await service.previewUpload(Buffer.from(''), 'f.xlsx', 'user-1');
 
     const rows = importBatchRepository.createBatchWithRows.mock.calls[0][0].rows;
-    expect(rows[0].payload.equipmentId).toBe('eq-1');
-    // tapi masih ERROR karena technicianId & failureCategory belum ada (ESPK tidak punya data ini)
     expect(rows[0].severity).toBe('ERROR');
-    expect(rows[0].payload.missingFields).toEqual(['technicianId', 'failureCategory']);
+    expect(rows[0].payload.missingFields).toContain('maintenanceDate');
   });
 });
 
@@ -224,7 +245,38 @@ describe('MaintenanceImportService.commitBatch', () => {
 
     expect(result.insertedCount).toBe(1);
     expect(result.skippedCount).toBe(1);
-    expect(createManyMock).toHaveBeenCalledWith({ data: expect.arrayContaining([expect.objectContaining({ areaId: 'area-1', equipmentId: 'eq-1' })]) });
+    expect(createManyMock).toHaveBeenCalledWith({
+      data: expect.arrayContaining([expect.objectContaining({ areaId: 'area-1', equipmentId: 'eq-1', needsReview: false })]),
+    });
+  });
+
+  it('commit baris WARNING (equipment/technician/failureCategory null) -> tetap insert dengan needsReview = true', async () => {
+    const { service, importBatchRepository, prisma } = build();
+    importBatchRepository.findBatchById.mockResolvedValue({ id: 'batch-1', entityType: 'CORRECTIVE_MAINTENANCE', status: 'VALIDATED', errorRows: 0, expiresAt: new Date(Date.now() + 1000000) });
+    importBatchRepository.findCommittableRows.mockResolvedValue([
+      { payload: { ...baseParsedRowPayload(), isDuplicate: false, equipmentId: null, technicianId: null, failureCategory: null } },
+    ]);
+    const createManyMock = jest.fn();
+    prisma.$transaction.mockImplementation(async (fn: any) =>
+      fn({ correctiveMaintenance: { createMany: createManyMock }, importBatch: { update: jest.fn() } }),
+    );
+
+    const result = await service.commitBatch('batch-1', 'user-1');
+
+    expect(result.insertedCount).toBe(1);
+    // equipment.findMany TIDAK dipanggil dengan id kosong — areaId tetap undefined (bukan error)
+    expect(prisma.equipment.findMany).not.toHaveBeenCalled();
+    expect(createManyMock).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          equipmentId: undefined,
+          areaId: undefined,
+          technicianId: undefined,
+          failureCategory: undefined,
+          needsReview: true,
+        }),
+      ],
+    });
   });
 });
 
