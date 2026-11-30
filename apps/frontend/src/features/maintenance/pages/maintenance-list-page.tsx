@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Wrench, Download, RotateCcw } from 'lucide-react';
+import { Plus, Wrench, Download, RotateCcw, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -23,6 +23,7 @@ import { useAreasLookup } from '../hooks/use-maintenance-lookups';
 import { exportMaintenance } from '../api/maintenance.api';
 import { MaintenanceTable } from '../components/maintenance-table';
 import { MaintenanceFormDialog } from '../components/maintenance-form-dialog';
+import { EspkImportDialog } from '../components/espk-import-dialog';
 import { MaintenanceSummaryCards } from '../components/maintenance-summary-cards';
 import { MaintenanceStatusTabs } from '../components/maintenance-status-tabs';
 import { usePermission } from '@/store/auth.store';
@@ -57,6 +58,7 @@ export function MaintenanceListPage() {
   // Dialog ini sekarang cuma dipakai untuk "Buat e-SPK" (create) — View & Edit sudah
   // pindah ke halaman penuh MaintenanceDetailPage (/maintenance/:id).
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
   // Dukung link "Buat e-SPK" dari TopHeader (/maintenance?quickCreate=1):
@@ -115,10 +117,16 @@ export function MaintenanceListPage() {
         description="Kelola dan pantau pekerjaan corrective maintenance instrumentasi."
         action={
           canCreate && (
-            <Button onClick={() => setCreateDialogOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Buat e-SPK
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+                <UploadCloud className="h-4 w-4" />
+                Import ESPK
+              </Button>
+              <Button onClick={() => setCreateDialogOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Buat e-SPK
+              </Button>
+            </div>
           )
         }
       />
@@ -236,6 +244,7 @@ export function MaintenanceListPage() {
       </Card>
 
       <MaintenanceFormDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} />
+      <EspkImportDialog open={importDialogOpen} onOpenChange={setImportDialogOpen} />
 
       <ConfirmDialog
         open={Boolean(deletingItem)}

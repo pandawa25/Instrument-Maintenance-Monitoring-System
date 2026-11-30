@@ -178,3 +178,72 @@ export interface MaintenanceKpiSummary {
 }
 
 export type MaintenanceStatusCounts = Record<'ALL' | MaintenanceStatus, number>;
+
+// ---- Import ESPK (bulk import dari export sistem e-SPK eksternal "Draft SPK") ----
+
+export type ImportRowSeverity = 'OK' | 'WARNING' | 'ERROR';
+
+export interface EspkImportPreviewResult {
+  batchId: string;
+  filename: string;
+  totalRows: number;
+  okRows: number;
+  warningRows: number;
+  errorRows: number;
+  // Di antara okRows, berapa yang nomor ESPK-nya sudah ada di sistem — dilewati otomatis saat commit.
+  skippedRows: number;
+  expiresAt: string;
+  canCommit: boolean;
+}
+
+export interface EspkImportCommitResult {
+  batchId: string;
+  status: string;
+  insertedCount: number;
+  skippedCount: number;
+  committedAt: string;
+}
+
+// Bentuk `raw` persis payload backend (lihat EspkRowPayload di maintenance-import.service.ts) —
+// gabungan data mentah ESPK (read-only) + hasil resolve yang bisa diedit lewat PATCH.
+export interface EspkImportRowRaw {
+  sourceRowNumber: number;
+  subIndex: number;
+  subTotal: number;
+  spkNumber: string;
+  area: string;
+  unit: string;
+  tagNumberRaw: string;
+  priorityEspk: string;
+  priority: MaintenancePriority;
+  statusEspk: string;
+  status: MaintenanceStatus;
+  problemDescription: string | null;
+  actionTaken: string | null;
+  maintenanceDate: string | null;
+  completionDate: string | null;
+  reportedBy: string | null;
+  sikaNumber: string | null;
+  isDuplicate: boolean;
+  equipmentId: string | null;
+  equipmentTagMatched: string | null;
+  technicianId: string | null;
+  technicianNameMatched: string | null;
+  failureCategory: FailureCategory | null;
+  failureMode: FailureMode | null;
+  missingFields: string[];
+}
+
+export interface EspkImportBatchRow {
+  rowNumber: number;
+  severity: ImportRowSeverity;
+  messages: string[];
+  raw: EspkImportRowRaw;
+}
+
+export interface UpdateEspkImportRowPayload {
+  equipmentId?: string;
+  technicianId?: string;
+  failureCategory?: FailureCategory;
+  failureMode?: FailureMode;
+}

@@ -567,17 +567,23 @@ model CorrectiveMaintenance {
   // notificationNumber/workOrderNumber dkk di atas TETAP ADA & tidak dikunci, dipakai sebagai
   // fallback kalau WO resmi belum ter-import dari ERP. Lihat docs/design-notification-work-order.md.
   workOrderId        String?           @map("work_order_id") @db.Uuid
+  // Jejak audit OPSIONAL: batch Import ESPK (lihat ImportBatch, entityType=CORRECTIVE_MAINTENANCE)
+  // yang membuat record ini — NULL untuk record yang diinput manual lewat form biasa (mayoritas).
+  // Hanya terisi sekali saat create, tidak pernah diubah (import tidak pernah UPDATE record CM
+  // yang sudah ada — lihat catatan ImportEntityType.CORRECTIVE_MAINTENANCE).
+  importBatchId      String?           @map("import_batch_id") @db.Uuid
   createdAt          DateTime          @default(now()) @map("created_at")
   updatedAt          DateTime          @updatedAt @map("updated_at")
   deletedAt          DateTime?         @map("deleted_at")
 
-  equipment            Equipment  @relation(fields: [equipmentId], references: [id])
-  area                 Area       @relation(fields: [areaId], references: [id])
-  technician           User       @relation("TechnicianMaintenance", fields: [technicianId], references: [id])
-  createdBy            User       @relation("CreatedByMaintenance", fields: [createdById], references: [id])
+  equipment            Equipment   @relation(fields: [equipmentId], references: [id])
+  area                 Area        @relation(fields: [areaId], references: [id])
+  technician           User        @relation("TechnicianMaintenance", fields: [technicianId], references: [id])
+  createdBy            User        @relation("CreatedByMaintenance", fields: [createdById], references: [id])
   materials            CorrectiveMaintenanceMaterial[]
   additionalTechnicians CorrectiveMaintenanceTechnician[]
-  workOrder            WorkOrder? @relation(fields: [workOrderId], references: [id])
+  workOrder            WorkOrder?  @relation(fields: [workOrderId], references: [id])
+  importBatch          ImportBatch? @relation(fields: [importBatchId], references: [id])
 
   @@index([maintenanceDate])
   @@index([equipmentId])
@@ -586,6 +592,7 @@ model CorrectiveMaintenance {
   @@index([priority])
   @@index([areaId, maintenanceDate])
   @@index([workOrderId])
+  @@index([importBatchId])
   // Partial index untuk GET /highlights (lihat migration manual — Prisma schema tidak
   // punya syntax partial index, jadi WHERE is_highlighted = true AND deleted_at IS NULL
   // ditambahkan lewat raw SQL di migration).
@@ -692,6 +699,13 @@ model CorrectiveMaintenanceTechnician {
 enum ImportEntityType {
   EQUIPMENT
   WORK_ORDER // Import gabungan Notification + Order dari export SAP PM — lihat model WorkOrder
+  // Import Corrective Maintenance dari export sistem e-SPK eksternal (format "Draft SPK",
+  // 26 kolom + beberapa baris judul/filter sebelum header) — lihat MaintenanceImportService.
+  // Beda dengan WORK_ORDER: equipmentId/technicianId/failureCategory WAJIB (NOT NULL) di
+  // corrective_maintenance, jadi baris yang belum lengkap TETAP ERROR (tidak ikut commit)
+  // sampai dikoreksi manual lewat PATCH import/:batchId/rows/:rowNumber — tidak ada pola
+  // "commit dulu, link belakangan" seperti Antrian Belum Terhubung di Work Order.
+  CORRECTIVE_MAINTENANCE
 }
 
 enum ImportMode {
@@ -766,6 +780,7 @@ model ImportBatch {
   bulkOperations EquipmentBulkOperation[]
   notifications Notification[]
   workOrders    WorkOrder[]
+  correctiveMaintenances CorrectiveMaintenance[]
 
   // Index biasa supaya schema tidak "buta" soal index di kolom ini — uniqueness sebenarnya
   // (partial, hanya WHERE status = 'COMMITTED') ada di migration SQL manual. Kalau nanti

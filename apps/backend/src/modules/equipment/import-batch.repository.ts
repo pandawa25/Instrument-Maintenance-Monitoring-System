@@ -143,6 +143,48 @@ export class ImportBatchRepository {
   }
 
   /**
+   * Satu baris tertentu di satu batch — dipakai Import ESPK (Corrective Maintenance) untuk
+   * layar review: user melengkapi equipmentId/technicianId/failureCategory yang belum terisi
+   * (lihat MaintenanceImportService.updateRow()). Generik, bisa dipakai modul import lain juga.
+   */
+  findRow(batchId: string, rowNumber: number) {
+    return this.prisma.importBatchRow.findFirst({ where: { batchId, rowNumber, deletedAt: null } });
+  }
+
+  /**
+   * Update payload+severity+messages SATU baris, lalu recompute okRows/warningRows/errorRows
+   * di ImportBatch induknya dari kondisi SEMUA baris terkini (bukan cuma +/-1, supaya tidak
+   * drift kalau ada bug di caller) — 1 transaksi supaya baris & counter selalu konsisten.
+   */
+  async updateRowAndRecount(
+    batchId: string,
+    rowNumber: number,
+    data: { payload: Prisma.InputJsonValue; severity: ImportRowSeverity; messages: string[] },
+  ) {
+    return this.prisma.$transaction(async (tx: any) => {
+      const row = await tx.importBatchRow.update({
+        where: { batchId_rowNumber: { batchId, rowNumber } },
+        data: { payload: data.payload, severity: data.severity, messages: data.messages },
+      });
+
+      const grouped: { severity: ImportRowSeverity; _count: { _all: number } }[] = await tx.importBatchRow.groupBy({
+        by: ['severity'],
+        where: { batchId, deletedAt: null },
+        _count: { _all: true },
+      });
+      const counts = { OK: 0, WARNING: 0, ERROR: 0 } as Record<ImportRowSeverity, number>;
+      for (const g of grouped) counts[g.severity] = g._count._all;
+
+      const batch = await tx.importBatch.update({
+        where: { id: batchId },
+        data: { okRows: counts.OK, warningRows: counts.WARNING, errorRows: counts.ERROR },
+      });
+
+      return { row, batch };
+    });
+  }
+
+  /**
    * Batch COMMITTED paling baru untuk satu entityType — dasar info "Data terakhir diupdate ..."
    * di halaman list (dipakai Work Order; generik, bisa dipakai modul lain yang pakai ImportBatch
    * juga). null kalau belum pernah ada commit sama sekali.

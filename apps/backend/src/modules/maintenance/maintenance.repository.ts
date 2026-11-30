@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Criticality, FailureCategory, MaintenanceStatus, Prisma } from '@prisma/client';
 import { Decimal } from 'decimal.js';
 import { PrismaService } from '../../prisma/prisma.service';
 import { buildSafeOrderBy } from '../../common/utils/safe-order-by.util';
@@ -253,6 +253,48 @@ export class MaintenanceRepository {
 
       return tx.correctiveMaintenance.findFirst({ where: { id: created.id }, include: LIST_INCLUDE });
     });
+  }
+
+  /**
+   * Cek nomor e-SPK mana saja dari daftar ini yang SUDAH ADA di DB — dipakai Import ESPK untuk
+   * menandai baris "sudah pernah diimport, dilewati" (lihat MaintenanceImportService). SENGAJA
+   * TIDAK filter deletedAt: null — spkNumber adalah @unique penuh (bukan partial index), jadi
+   * nomor di baris yang sudah soft-delete pun tetap dianggap "terpakai" oleh constraint DB.
+   */
+  async findExistingSpkNumbers(spkNumbers: string[]): Promise<Set<string>> {
+    if (spkNumbers.length === 0) return new Set();
+    const rows = await this.prisma.correctiveMaintenance.findMany({
+      where: { spkNumber: { in: spkNumbers } },
+      select: { spkNumber: true },
+    });
+    return new Set(rows.map((r: { spkNumber: string | null }) => r.spkNumber as string));
+  }
+
+  /**
+   * Insert banyak Corrective Maintenance sekaligus (commit Import ESPK) — createMany biasa
+   * (bukan jsonb_to_recordset seperti Work Order/Equipment) karena volume baris di satu batch
+   * ESPK jauh lebih kecil (puluhan, bukan ratusan/ribuan) — lihat catatan di
+   * MaintenanceImportService.commitBatch(). Tidak ada materials/additionalTechnicians di jalur
+   * import (MVP) — itu tetap bisa dilengkapi belakangan lewat edit form biasa.
+   */
+  async createManyFromImport(
+    rows: {
+      spkNumber: string;
+      maintenanceDate: Date;
+      equipmentId: string;
+      areaId: string;
+      failureCategory: FailureCategory;
+      problemDescription: string;
+      actionTaken?: string;
+      technicianId: string;
+      priority: Criticality;
+      status: MaintenanceStatus;
+      completionDate?: Date;
+      createdById: string;
+      importBatchId: string;
+    }[],
+  ) {
+    return this.prisma.correctiveMaintenance.createMany({ data: rows });
   }
 
   async update(id: string, dto: UpdateMaintenanceDto, actorId: string, previousStatus: string, areaId?: string) {

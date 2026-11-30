@@ -1,0 +1,373 @@
+import { createHash } from 'node:crypto';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import type { Criticality, FailureCategory, FailureMode, ImportMode, ImportRowSeverity, MaintenanceStatus } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { ImportBatchRepository, NewImportRow } from '../equipment/import-batch.repository';
+import { EquipmentService } from '../equipment/equipment.service';
+import { UsersService } from '../users/users.service';
+import { MaintenanceRepository } from './maintenance.repository';
+import { parseEspkWorkbookAsync, ParsedEspkRow } from './maintenance-espk-import.util';
+import { EspkImportPreviewResultDto } from './dto/espk-import-preview-result.dto';
+import { EspkImportCommitResultDto } from './dto/espk-import-commit-result.dto';
+import { EspkImportBatchRowDto } from './dto/espk-import-batch-row.dto';
+import { UpdateEspkImportRowDto } from './dto/update-espk-import-row.dto';
+import { QueryImportRowsDto } from './dto/query-import-rows.dto';
+import { buildPaginationMeta, PaginatedResult } from '../../common/dto/pagination-query.dto';
+
+// Ekspor ESPK mingguan realistanya puluhan baris (lihat analisis "Draft SPK" 30 Nov 2026,
+// 72 baris sumber) — 500 sudah jauh di atas itu, tidak perlu sebesar limit Work Order SAP (1000).
+const MAX_ROWS = 500;
+const BATCH_EXPIRY_HOURS = 24;
+
+/** Field di payload yang WAJIB terisi sebelum baris (non-duplikat) boleh commit. */
+const REQUIRED_RESOLVED_FIELDS = ['equipmentId', 'technicianId', 'failureCategory'] as const;
+
+/**
+ * Bentuk payload yang disimpan di ImportBatchRow.payload (JSON) untuk satu baris Import ESPK.
+ * raw* = apa adanya dari file sumber (ditampilkan read-only di layar review); yang lain hasil
+ * resolve (equipmentId dkk) yang BISA diedit lewat PATCH import/:batchId/rows/:rowNumber.
+ */
+export interface EspkRowPayload {
+  sourceRowNumber: number;
+  subIndex: number;
+  subTotal: number;
+  spkNumber: string;
+  area: string;
+  unit: string;
+  tagNumberRaw: string;
+  priorityEspk: string;
+  priority: Criticality;
+  statusEspk: string;
+  status: MaintenanceStatus;
+  problemDescription: string | null;
+  actionTaken: string | null;
+  maintenanceDate: string | null; // ISO date (YYYY-MM-DD)
+  completionDate: string | null; // ISO date
+  reportedBy: string | null;
+  sikaNumber: string | null;
+  isDuplicate: boolean;
+  equipmentId: string | null;
+  equipmentTagMatched: string | null;
+  technicianId: string | null;
+  technicianNameMatched: string | null;
+  failureCategory: FailureCategory | null;
+  failureMode: FailureMode | null;
+  missingFields: string[];
+}
+
+function toIsoDate(date: Date | undefined): string | null {
+  if (!date || isNaN(date.getTime())) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+@Injectable()
+export class MaintenanceImportService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly importBatchRepository: ImportBatchRepository,
+    private readonly maintenanceRepository: MaintenanceRepository,
+    private readonly equipmentService: EquipmentService,
+    private readonly usersService: UsersService,
+  ) {}
+
+  /**
+   * Hitung ulang missingFields/severity/messages untuk satu baris dari payload-nya saat ini —
+   * dipakai saat preview (pertama kali) MAUPUN setelah PATCH (re-validate field yang baru
+   * diisi). Baris isDuplicate SELALU OK (tidak pernah dicek field lain — toh tidak akan
+   * di-insert, lihat commitBatch()).
+   */
+  private computeSeverity(payload: EspkRowPayload): { severity: ImportRowSeverity; messages: string[] } {
+    if (payload.isDuplicate) {
+      return { severity: 'OK', messages: ['Nomor ESPK ini sudah ada di sistem — baris akan DILEWATI saat commit (tidak ditulis ulang)'] };
+    }
+
+    const missing: string[] = [];
+    const messages: string[] = [];
+    if (!payload.maintenanceDate) {
+      missing.push('maintenanceDate');
+      messages.push('Kolom "Issued Date" kosong/tidak terbaca di file sumber — baris tidak bisa diimport');
+    }
+    if (!payload.problemDescription) {
+      missing.push('problemDescription');
+      messages.push('Kolom "Malfunction Report" kosong di file sumber — baris tidak bisa diimport');
+    }
+    if (!payload.equipmentId) {
+      missing.push('equipmentId');
+      messages.push(`Tag Number "${payload.tagNumberRaw || '(kosong)'}" tidak ditemukan di master Instrument — pilih equipment secara manual`);
+    }
+    if (!payload.technicianId) {
+      missing.push('technicianId');
+      messages.push('Teknisi belum dipilih — ESPK tidak punya data ini, wajib dipilih manual');
+    }
+    if (!payload.failureCategory) {
+      missing.push('failureCategory');
+      messages.push('Failure Category belum dipilih — ESPK tidak punya data ini, wajib dipilih manual');
+    }
+
+    payload.missingFields = missing;
+    return { severity: missing.length > 0 ? 'ERROR' : 'OK', messages };
+  }
+
+  private buildInitialPayload(row: ParsedEspkRow, tagMap: Map<string, { id: string; tagNumber: string }>, isDuplicate: boolean): EspkRowPayload {
+    const tag = tagMap.get(row.tagNumberRaw.toUpperCase());
+    // "Finished At" (status FINISHED) atau "Closed At" (status CLOSED) — pakai yang terisi;
+    // keduanya sama-sama jadi completionDate (sistem tidak bedakan FINISHED vs CLOSED).
+    const completion = row.status === 'COMPLETED' ? (row.finishedAt ?? row.closedAt) : undefined;
+
+    return {
+      sourceRowNumber: row.sourceRowNumber,
+      subIndex: row.subIndex,
+      subTotal: row.subTotal,
+      spkNumber: row.spkNumber,
+      area: row.area,
+      unit: row.unit,
+      tagNumberRaw: row.tagNumberRaw,
+      priorityEspk: row.priorityEspk,
+      priority: row.priority,
+      statusEspk: row.statusEspk,
+      status: row.status,
+      problemDescription: row.problemDescription ?? null,
+      actionTaken: row.actionTaken ?? null,
+      maintenanceDate: toIsoDate(row.issuedAt),
+      completionDate: toIsoDate(completion),
+      reportedBy: row.reportedBy ?? null,
+      sikaNumber: row.sikaNumber ?? null,
+      isDuplicate,
+      equipmentId: tag?.id ?? null,
+      equipmentTagMatched: tag?.tagNumber ?? null,
+      technicianId: null,
+      technicianNameMatched: null,
+      failureCategory: null,
+      failureMode: null,
+      missingFields: [],
+    };
+  }
+
+  async previewUpload(buffer: Buffer, filename: string, userId: string): Promise<EspkImportPreviewResultDto> {
+    const parsedRows = await parseEspkWorkbookAsync(buffer);
+    if (parsedRows.length > MAX_ROWS) {
+      throw new BadRequestException(`File berisi ${parsedRows.length} baris (setelah multi-tag dipecah), melebihi batas ${MAX_ROWS} baris per upload`);
+    }
+
+    const tagMap = await this.equipmentService.findAllActiveEquipmentByTagUpper();
+    const candidateSpkNumbers = parsedRows.map((r) => r.spkNumber).filter((s): s is string => Boolean(s));
+    const existingSpk = await this.maintenanceRepository.findExistingSpkNumbers(candidateSpkNumbers);
+
+    const newRows: NewImportRow[] = parsedRows.map((row, idx) => {
+      const isDuplicate = row.spkNumber ? existingSpk.has(row.spkNumber) : false;
+      const payload = this.buildInitialPayload(row, tagMap, isDuplicate);
+      const { severity, messages } = this.computeSeverity(payload);
+      return {
+        rowNumber: idx + 1,
+        payload: payload as unknown as Prisma.InputJsonValue,
+        severity,
+        messages,
+        action: isDuplicate ? 'NO_CHANGE' : 'CREATE',
+        targetEquipmentId: payload.equipmentId ?? undefined,
+      };
+    });
+
+    const checksum = createHash('sha256').update(buffer).digest('hex');
+    const expiresAt = new Date(Date.now() + BATCH_EXPIRY_HOURS * 60 * 60 * 1000);
+
+    const batch = await this.importBatchRepository.createBatchWithRows({
+      entityType: 'CORRECTIVE_MAINTENANCE',
+      // String literal, BUKAN ImportMode.CREATE_ONLY — enum Prisma hanya aman dipakai sebagai TYPE
+      // di sini (lihat import type di atas), karena objek runtime-nya tidak selalu ter-generate di
+      // semua environment (mis. sandbox tanpa akses binari Prisma). Nilai string sama persis.
+      mode: 'CREATE_ONLY',
+      filename,
+      fileChecksum: checksum,
+      createdById: userId,
+      expiresAt,
+      rows: newRows,
+    });
+
+    return this.toPreviewResult(batch);
+  }
+
+  private async toPreviewResult(batch: {
+    id: string;
+    filename: string;
+    totalRows: number;
+    okRows: number;
+    warningRows: number;
+    errorRows: number;
+    expiresAt: Date;
+  }): Promise<EspkImportPreviewResultDto> {
+    const { noChangeRows } = await this.importBatchRepository.countActionsForCommittableRows(batch.id);
+    return {
+      batchId: batch.id,
+      filename: batch.filename,
+      totalRows: batch.totalRows,
+      okRows: batch.okRows,
+      warningRows: batch.warningRows,
+      errorRows: batch.errorRows,
+      skippedRows: noChangeRows,
+      expiresAt: batch.expiresAt,
+      canCommit: batch.errorRows === 0,
+    };
+  }
+
+  private async assertBatch(batchId: string) {
+    const batch = await this.importBatchRepository.findBatchById(batchId);
+    if (!batch || batch.entityType !== 'CORRECTIVE_MAINTENANCE') {
+      throw new NotFoundException('Batch Import ESPK tidak ditemukan');
+    }
+    return batch;
+  }
+
+  async getBatch(batchId: string): Promise<EspkImportPreviewResultDto> {
+    const batch = await this.assertBatch(batchId);
+    return this.toPreviewResult(batch);
+  }
+
+  async listRows(batchId: string, query: QueryImportRowsDto): Promise<PaginatedResult<EspkImportBatchRowDto>> {
+    await this.assertBatch(batchId);
+    const { rows, total } = await this.importBatchRepository.findRows(batchId, { severity: query.severity, skip: query.skip, take: query.limit });
+    const data = rows.map(
+      (r: { rowNumber: number; severity: ImportRowSeverity; messages: unknown; payload: unknown }): EspkImportBatchRowDto => ({
+        rowNumber: r.rowNumber,
+        severity: r.severity,
+        messages: r.messages as string[],
+        raw: r.payload as Record<string, unknown>,
+      }),
+    );
+    return { data, meta: buildPaginationMeta(query.page, query.limit, total) };
+  }
+
+  /**
+   * Lengkapi 1 baris yang masih ERROR (pilih equipmentId/technicianId/failureCategory manual
+   * di layar review) — satu-satunya cara baris Import ESPK bisa pindah dari ERROR ke OK, karena
+   * field-field ini TIDAK BISA di-auto-fill dari file sumber (lihat diskusi desain 30 Nov 2026).
+   */
+  async updateRow(batchId: string, rowNumber: number, dto: UpdateEspkImportRowDto): Promise<EspkImportBatchRowDto> {
+    const batch = await this.assertBatch(batchId);
+    if (batch.status !== 'VALIDATED') {
+      throw new ConflictException(`Batch berstatus ${batch.status} — hanya baris di batch VALIDATED yang bisa diedit`);
+    }
+    if (batch.expiresAt < new Date()) {
+      throw new ConflictException('Batch sudah kedaluwarsa — lakukan preview ulang');
+    }
+
+    const row = await this.importBatchRepository.findRow(batchId, rowNumber);
+    if (!row) {
+      throw new NotFoundException(`Baris nomor ${rowNumber} tidak ditemukan di batch ini`);
+    }
+    const payload = row.payload as unknown as EspkRowPayload;
+    if (payload.isDuplicate) {
+      throw new BadRequestException('Baris ini sudah otomatis dilewati (nomor ESPK sudah ada) — tidak perlu/tidak bisa diedit');
+    }
+
+    if (dto.equipmentId) {
+      const equipment = await this.equipmentService.findOne(dto.equipmentId).catch(() => {
+        throw new BadRequestException(`Equipment dengan id '${dto.equipmentId}' tidak ditemukan`);
+      });
+      payload.equipmentId = equipment.id;
+      payload.equipmentTagMatched = equipment.tagNumber;
+    }
+    if (dto.technicianId) {
+      const technician = await this.usersService.findOne(dto.technicianId).catch(() => {
+        throw new BadRequestException(`Technician dengan id '${dto.technicianId}' tidak ditemukan atau tidak aktif`);
+      });
+      payload.technicianId = technician.id;
+      payload.technicianNameMatched = technician.fullName;
+    }
+    if (dto.failureCategory) {
+      payload.failureCategory = dto.failureCategory;
+    }
+    if (dto.failureMode) {
+      payload.failureMode = dto.failureMode;
+    }
+
+    const { severity, messages } = this.computeSeverity(payload);
+    const { row: updatedRow } = await this.importBatchRepository.updateRowAndRecount(batchId, rowNumber, {
+      payload: payload as unknown as Prisma.InputJsonValue,
+      severity,
+      messages,
+    });
+
+    return {
+      rowNumber: updatedRow.rowNumber,
+      severity: updatedRow.severity,
+      messages: updatedRow.messages as string[],
+      raw: updatedRow.payload as Record<string, unknown>,
+    };
+  }
+
+  async commitBatch(batchId: string, userId: string): Promise<EspkImportCommitResultDto> {
+    const batch = await this.assertBatch(batchId);
+    if (batch.status === 'COMMITTED') {
+      throw new ConflictException('Batch ini sudah pernah di-commit sebelumnya');
+    }
+    if (batch.status === 'EXPIRED' || batch.expiresAt < new Date()) {
+      throw new ConflictException('Batch sudah kedaluwarsa — lakukan preview ulang');
+    }
+    if (batch.errorRows > 0) {
+      throw new BadRequestException('Masih ada baris ERROR — lengkapi dulu lewat PATCH import/:batchId/rows/:rowNumber sebelum commit');
+    }
+
+    const rows = await this.importBatchRepository.findCommittableRows(batchId);
+    const toInsert = (rows as { payload: unknown }[])
+      .map((r) => r.payload as unknown as EspkRowPayload)
+      .filter((p) => !p.isDuplicate);
+    const skippedCount = rows.length - toInsert.length;
+
+    const insertData = toInsert.map((p) => ({
+      spkNumber: p.spkNumber,
+      maintenanceDate: new Date(p.maintenanceDate as string),
+      equipmentId: p.equipmentId as string,
+      areaId: '', // di-resolve di bawah (denormalisasi dari equipment, konsisten dgn MaintenanceService.resolveAreaId)
+      failureCategory: p.failureCategory as FailureCategory,
+      problemDescription: p.problemDescription as string,
+      actionTaken: p.actionTaken ?? undefined,
+      technicianId: p.technicianId as string,
+      priority: p.priority,
+      status: p.status,
+      completionDate: p.completionDate ? new Date(p.completionDate) : undefined,
+      createdById: userId,
+      importBatchId: batchId,
+    }));
+
+    // areaId didenormalisasi dari equipment (bukan dari teks "Area" ESPK) — konsisten dengan
+    // create() biasa lewat form (lihat MaintenanceService.resolveAreaId). 1 query ambil semua
+    // equipment yang relevan sekaligus, bukan N query per baris.
+    const equipmentIds = [...new Set(insertData.map((d) => d.equipmentId))];
+    const equipments = await this.prisma.equipment.findMany({ where: { id: { in: equipmentIds } }, select: { id: true, areaId: true } });
+    const areaByEquipmentId = new Map(equipments.map((e: { id: string; areaId: string }) => [e.id, e.areaId]));
+    for (const d of insertData) {
+      const areaId = areaByEquipmentId.get(d.equipmentId);
+      if (!areaId) {
+        throw new BadRequestException(`Equipment '${d.equipmentId}' pada baris dengan ESPK '${d.spkNumber}' tidak ditemukan lagi — preview ulang`);
+      }
+      d.areaId = areaId;
+    }
+
+    try {
+      await this.prisma.$transaction(async (tx: any) => {
+        if (insertData.length > 0) {
+          await tx.correctiveMaintenance.createMany({ data: insertData });
+        }
+        await tx.importBatch.update({ where: { id: batchId }, data: { status: 'COMMITTED', committedAt: new Date() } });
+      });
+    } catch (err) {
+      await this.importBatchRepository.updateStatus(batchId, 'FAILED');
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException('Salah satu nomor ESPK sudah dipakai record lain (race condition) — preview ulang untuk memastikan data terkini');
+      }
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2028') {
+        throw new ServiceUnavailableException('Commit timeout — coba lagi dalam beberapa saat');
+      }
+      throw err;
+    }
+
+    return {
+      batchId,
+      status: 'COMMITTED',
+      insertedCount: insertData.length,
+      skippedCount,
+      committedAt: new Date(),
+    };
+  }
+}
