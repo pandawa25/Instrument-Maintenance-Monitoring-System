@@ -49,6 +49,9 @@ export class MaintenanceService {
       spkNumber: row.spkNumber,
       maintenanceDate: row.maintenanceDate,
       equipment: row.equipment,
+      // Fallback tampilan selama equipment belum dihubungkan (needsReview) — lihat catatan
+      // di schema.prisma. NULL kalau equipment sudah ter-link (tidak perlu, pakai equipment.tagNumber).
+      importedTagNumberRaw: row.importedTagNumberRaw,
       area: row.area,
       failureCategory: row.failureCategory,
       failureMode: row.failureMode ?? null,
@@ -262,7 +265,7 @@ export class MaintenanceService {
       sheet.addRow({
         spkNumber: item.spkNumber,
         maintenanceDate: new Date(item.maintenanceDate).toLocaleDateString('id-ID'),
-        tagNumber: item.equipment?.tagNumber ?? '—',
+        tagNumber: item.equipment?.tagNumber ?? item.importedTagNumberRaw ?? '—',
         service: item.equipment?.service ?? '—',
         area: item.area?.areaCode ?? '—',
         needsReview: item.needsReview ? 'Ya' : '',

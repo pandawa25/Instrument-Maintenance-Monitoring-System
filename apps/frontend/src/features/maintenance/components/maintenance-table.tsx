@@ -120,8 +120,15 @@ export function MaintenanceTable({
                   {item.equipment.tagNumber}
                 </Link>
               ) : (
-                <span className="text-text-muted" title="Equipment belum dihubungkan — Perlu Review">
-                  —
+                <span
+                  className="italic text-text-muted"
+                  title={
+                    item.importedTagNumberRaw
+                      ? `Tag Number dari ESPK — belum ditemukan di master Instrument, Perlu Review`
+                      : 'Equipment belum dihubungkan — Perlu Review'
+                  }
+                >
+                  {item.importedTagNumberRaw ?? '—'}
                 </span>
               )}
             </td>

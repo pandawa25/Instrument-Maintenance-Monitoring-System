@@ -76,7 +76,10 @@ export interface DashboardCharts {
 export interface LatestMaintenanceItem {
   id: string;
   maintenanceDate: string;
-  equipment: { tagNumber: string; service: string };
+  // Nullable — baris "Perlu Review" hasil Import ESPK yang belum dihubungkan ke equipment.
+  // Fallback tampilan: importedTagNumberRaw (Tag Number asli dari ESPK, lihat schema.prisma).
+  equipment: { tagNumber: string; service: string } | null;
+  importedTagNumberRaw: string | null;
   areaCode: string;
   failureCategory: string;
   status: 'OPEN' | 'IN_PROGRESS' | 'COMPLETED';

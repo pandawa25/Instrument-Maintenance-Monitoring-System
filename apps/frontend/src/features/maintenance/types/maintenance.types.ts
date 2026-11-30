@@ -74,6 +74,9 @@ export interface Maintenance {
   // Nullable sejak fitur "Perlu Review" (hasil Import ESPK yang belum lengkap tetap di-commit,
   // lihat needsReview di bawah) — record input manual lewat form selalu lengkap.
   equipment: EquipmentRef | null;
+  // Tag Number asli dari file ESPK — HANYA terisi kalau equipment di atas masih null (belum
+  // dihubungkan). Fallback tampilan supaya kolom Tag Number tidak kosong untuk baris Perlu Review.
+  importedTagNumberRaw: string | null;
   area: AreaRef | null;
   failureCategory: FailureCategory | null;
   failureMode: FailureMode | null;

@@ -238,6 +238,9 @@ export class DashboardRepository {
         status: true,
         equipment: { select: { tagNumber: true, service: true } },
         area: { select: { areaCode: true } },
+        // Fallback tampilan "Tag Number" di widget "Latest Maintenance" selama baris ini
+        // belum dihubungkan ke equipment (needsReview) — lihat catatan di schema.prisma.
+        importedTagNumberRaw: true,
       },
     });
   }

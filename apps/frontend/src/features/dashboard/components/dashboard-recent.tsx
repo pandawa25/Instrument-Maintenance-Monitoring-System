@@ -36,7 +36,18 @@ export function LatestMaintenanceTable({ items, isLoading }: { items?: LatestMai
               {items.map((item) => (
                 <tr key={item.id} {...dataRowProps(() => navigate(`/maintenance/${item.id}`))}>
                   <td className="px-4 py-2 text-text-muted">{new Date(item.maintenanceDate).toLocaleDateString('id-ID')}</td>
-                  <td className="px-4 py-2 font-mono text-xs text-text">{item.equipment.tagNumber}</td>
+                  <td className="px-4 py-2 font-mono text-xs text-text">
+                    {item.equipment ? (
+                      item.equipment.tagNumber
+                    ) : (
+                      <span
+                        className="italic text-text-muted"
+                        title="Belum terhubung ke master Instrument — Perlu Review"
+                      >
+                        {item.importedTagNumberRaw ?? '—'}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-2 text-text-muted">{item.areaCode}</td>
                   <td className="px-4 py-2 text-text-muted">{FAILURE_CATEGORY_LABEL[item.failureCategory] ?? item.failureCategory}</td>
                   <td className="px-4 py-2">

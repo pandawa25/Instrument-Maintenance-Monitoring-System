@@ -42,7 +42,7 @@ export function MaintenanceDetailPage() {
     toggleMutation: highlightMutation,
     getId: (item) => item.id,
     getIsHighlighted: (item) => item.isHighlighted,
-    getLabel: (item) => item.spkNumber ?? item.equipment?.tagNumber ?? 'maintenance ini',
+    getLabel: (item) => item.spkNumber ?? item.equipment?.tagNumber ?? item.importedTagNumberRaw ?? 'maintenance ini',
   });
 
   function backToList() {
@@ -95,7 +95,11 @@ export function MaintenanceDetailPage() {
     {
       section: 'Info Utama',
       label: 'Equipment',
-      value: maintenance.equipment ? `${maintenance.equipment.tagNumber} — ${maintenance.equipment.service}` : null,
+      value: maintenance.equipment
+        ? `${maintenance.equipment.tagNumber} — ${maintenance.equipment.service}`
+        : maintenance.importedTagNumberRaw
+          ? `${maintenance.importedTagNumberRaw} (belum terhubung — Perlu Review)`
+          : null,
     },
     {
       section: 'Info Utama',
@@ -190,8 +194,13 @@ export function MaintenanceDetailPage() {
 
       <PageHeader
         icon={Wrench}
-        title={maintenance.spkNumber || maintenance.equipment?.tagNumber || 'Corrective Maintenance'}
-        description={maintenance.equipment?.tagNumber ?? 'Perlu Review — equipment belum dihubungkan'}
+        title={maintenance.spkNumber || maintenance.equipment?.tagNumber || maintenance.importedTagNumberRaw || 'Corrective Maintenance'}
+        description={
+          maintenance.equipment?.tagNumber ??
+          (maintenance.importedTagNumberRaw
+            ? `Tag Number ESPK: ${maintenance.importedTagNumberRaw} — belum dihubungkan, Perlu Review`
+            : 'Perlu Review — equipment belum dihubungkan')
+        }
         action={
           mode === 'view' && canEdit ? (
             <Button onClick={() => setMode('edit')}>

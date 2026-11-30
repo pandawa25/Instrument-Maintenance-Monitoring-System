@@ -655,7 +655,11 @@ export class DashboardService {
     const latestMaintenance = latestRows.map((row: any) => ({
       id: row.id,
       maintenanceDate: row.maintenanceDate,
-      equipment: row.equipment,
+      // equipment bisa NULL (baris "Perlu Review" hasil Import ESPK) — ?? null supaya
+      // konsisten dengan tipe LatestMaintenanceItem.equipment (sebelumnya diasumsikan
+      // selalu ada, berpotensi crash di frontend kalau baris needsReview masuk 10 terbaru).
+      equipment: row.equipment ?? null,
+      importedTagNumberRaw: row.importedTagNumberRaw ?? null,
       areaCode: row.area?.areaCode ?? '—',
       failureCategory: row.failureCategory,
       status: row.status,

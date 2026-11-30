@@ -361,6 +361,10 @@ export class MaintenanceImportService {
       spkNumber: p.spkNumber,
       maintenanceDate: new Date(p.maintenanceDate as string),
       equipmentId: p.equipmentId ?? undefined,
+      // Fallback tampilan "Tag Number" selama baris ini belum dihubungkan — lihat catatan
+      // di schema.prisma. Hanya diisi kalau equipmentId gagal di-resolve; kalau equipmentId
+      // ADA, Tag Number sudah bisa diambil dari relasi equipment, tidak perlu disimpan dobel.
+      importedTagNumberRaw: p.equipmentId ? undefined : p.tagNumberRaw,
       areaId: undefined as string | undefined, // di-resolve di bawah kalau equipmentId ada
       failureCategory: p.failureCategory ?? undefined,
       problemDescription: p.problemDescription as string,

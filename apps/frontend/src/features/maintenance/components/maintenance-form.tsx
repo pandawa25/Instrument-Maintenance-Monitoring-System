@@ -240,6 +240,12 @@ export function MaintenanceForm({ maintenance, onSuccess, onCancel }: Props) {
 
       <div>
         <Label htmlFor="equipmentId">Equipment</Label>
+        {!maintenance?.equipment && maintenance?.importedTagNumberRaw && (
+          <p className="mb-1.5 text-xs text-warning">
+            Tag Number dari ESPK: <strong>{maintenance.importedTagNumberRaw}</strong> — tidak ditemukan di master
+            Instrument saat import. Pilih Equipment yang sesuai di bawah ini.
+          </p>
+        )}
         <SearchableSelect
           id="equipmentId"
           value={form.equipmentId}
