@@ -6,6 +6,7 @@ import {
   fetchNotificationLastImport,
   fetchNotifications,
   fetchNotificationStageCounts,
+  fetchNotificationTypes,
   previewNotificationImport,
 } from '../api/notifications.api';
 import type { ImportRowSeverity, NotificationQueryParams } from '../types/notification.types';
@@ -35,6 +36,16 @@ export function useNotificationById(id: string | undefined) {
     queryKey: [NOTIFICATION_KEY, id],
     queryFn: () => fetchNotificationById(id as string),
     enabled: Boolean(id),
+  });
+}
+
+// Dropdown filter "Notif Type" — nilai distinct dari data yang sudah ter-import (sama pola
+// useWorkOrderOrderTypes), jarang berubah jadi staleTime panjang.
+export function useNotificationTypes() {
+  return useQuery({
+    queryKey: [NOTIFICATION_KEY, 'notif-types'],
+    queryFn: fetchNotificationTypes,
+    staleTime: 5 * 60_000,
   });
 }
 

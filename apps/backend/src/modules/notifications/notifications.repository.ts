@@ -54,6 +54,10 @@ export class NotificationsRepository {
       where.lifecycleStage = query.lifecycleStage;
     }
 
+    if (query.notifType) {
+      where.notifType = query.notifType;
+    }
+
     if (query.unmatchedOnly) {
       where.equipmentId = null;
     }
@@ -124,5 +128,21 @@ export class NotificationsRepository {
       counts[g.lifecycleStage] = g._count._all;
     }
     return counts;
+  }
+
+  /**
+   * Daftar nilai distinct `notifType` (non-null) untuk dropdown filter — diurutkan A-Z.
+   * Pola sama dengan WorkOrdersRepository.getDistinctOrderTypes(): notifType adalah kode
+   * mentah dari SAP (mis. M1/M2/M3), bukan master data tersendiri, jadi diambil langsung
+   * dari data yang sudah ter-import.
+   */
+  async getDistinctNotifTypes(): Promise<string[]> {
+    const rows = await this.prisma.notification.findMany({
+      where: { deletedAt: null, notifType: { not: null } },
+      distinct: ['notifType'],
+      select: { notifType: true },
+      orderBy: { notifType: 'asc' },
+    });
+    return rows.map((r: { notifType: string | null }) => r.notifType as string);
   }
 }

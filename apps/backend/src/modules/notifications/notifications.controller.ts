@@ -46,6 +46,13 @@ export class NotificationsController {
 
   // Path statis WAJIB didaftarkan sebelum ":id" di bawah — sama catatannya seperti modul lain.
 
+  @Get('notif-types')
+  @RequirePermission(PermissionModule.WORK_ORDER, 'view')
+  @ApiOperation({ summary: 'Daftar distinct Notifictn type (non-null) dari data yang sudah ter-import, untuk dropdown filter' })
+  getNotifTypes(): Promise<string[]> {
+    return this.service.getNotifTypes();
+  }
+
   @Get('last-import')
   @RequirePermission(PermissionModule.WORK_ORDER, 'view')
   @ApiOperation({ summary: 'Info batch import ERP terakhir yang sukses commit — ditampilkan di atas list ("Data terakhir diupdate ...")' })

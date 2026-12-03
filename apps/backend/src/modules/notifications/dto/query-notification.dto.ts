@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { NotificationLifecycleStage } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsDateString, IsEnum, IsOptional, IsUUID } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
 
 // Filter khusus modul Notification. `search` (dari PaginationQueryDto) mencari di
@@ -24,6 +24,11 @@ export class QueryNotificationDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(NotificationLifecycleStage)
   lifecycleStage?: NotificationLifecycleStage;
+
+  @ApiPropertyOptional({ description: 'Filter Notifictn type persis (mis. M1/M2/M3) — nilai dari GET /notifications/notif-types' })
+  @IsOptional()
+  @IsString()
+  notifType?: string;
 
   @ApiPropertyOptional({ description: 'Filter Notif.date >= tanggal ini (YYYY-MM-DD)' })
   @IsOptional()

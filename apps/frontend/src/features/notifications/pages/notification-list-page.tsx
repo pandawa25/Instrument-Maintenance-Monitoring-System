@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { History, RotateCcw, UploadCloud } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Select } from '@/components/ui/select';
 import { SearchInput } from '@/components/shared/search-input';
 import { Pagination } from '@/components/shared/pagination';
 import { toggleSort } from '@/components/shared/sortable-th';
@@ -10,12 +11,18 @@ import {
   useNotificationLastImport,
   useNotificationList,
   useNotificationStageCounts,
+  useNotificationTypes,
 } from '../hooks/use-notifications';
 import { NotificationStepper } from '../components/notification-stepper';
 import { NotificationTable, type NotificationSortableField } from '../components/notification-table';
 import { NotificationDetailDialog } from '../components/notification-detail-dialog';
 import { NotificationImportDialog } from '../components/notification-import-dialog';
-import type { NotificationLifecycleStage, NotificationQueryParams } from '../types/notification.types';
+import {
+  NOTIF_LIFECYCLE_LABEL,
+  NOTIF_LIFECYCLE_ORDER,
+  type NotificationLifecycleStage,
+  type NotificationQueryParams,
+} from '../types/notification.types';
 
 const DEFAULT_PARAMS: NotificationQueryParams = {
   page: 1,
@@ -34,6 +41,7 @@ export function NotificationListPage() {
   // gabungan, lihat NotificationsController backend).
   const canImport = usePermission('WORK_ORDER', 'create');
   const { data: lastImport } = useNotificationLastImport();
+  const { data: notifTypes } = useNotificationTypes();
   const [params, setParams] = useState<NotificationQueryParams>(DEFAULT_PARAMS);
   const [tab, setTab] = useState<'all' | 'unmatched' | 'without-wo'>('all');
   const [viewingId, setViewingId] = useState<string | null>(null);
@@ -55,7 +63,9 @@ export function NotificationListPage() {
     setParams((p) => ({ ...p, ...toggleSort(p, field), page: 1 }));
   }
 
-  const hasActiveFilter = Boolean(params.search || params.lifecycleStage || params.dateFrom || params.dateTo);
+  const hasActiveFilter = Boolean(
+    params.search || params.lifecycleStage || params.notifType || params.dateFrom || params.dateTo,
+  );
 
   return (
     <div className="space-y-4">
@@ -123,6 +133,38 @@ export function NotificationListPage() {
             onChange={(search) => setParams((p) => ({ ...p, search, page: 1 }))}
             placeholder="Cari No. Notification / Deskripsi / Order..."
           />
+          <Select
+            className="w-40"
+            value={params.notifType ?? ''}
+            onChange={(e) => setParams((p) => ({ ...p, notifType: e.target.value || undefined, page: 1 }))}
+            aria-label="Filter Notif Type"
+          >
+            <option value="">Semua Tipe</option>
+            {notifTypes?.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </Select>
+          <Select
+            className="w-44"
+            value={params.lifecycleStage ?? ''}
+            onChange={(e) =>
+              setParams((p) => ({
+                ...p,
+                lifecycleStage: (e.target.value || undefined) as NotificationLifecycleStage | undefined,
+                page: 1,
+              }))
+            }
+            aria-label="Filter Status Notifikasi"
+          >
+            <option value="">Semua Status</option>
+            {NOTIF_LIFECYCLE_ORDER.map((stage) => (
+              <option key={stage} value={stage}>
+                {NOTIF_LIFECYCLE_LABEL[stage]}
+              </option>
+            ))}
+          </Select>
           <input
             type="date"
             value={params.dateFrom ?? ''}

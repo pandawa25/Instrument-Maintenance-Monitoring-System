@@ -44,6 +44,11 @@ export async function fetchNotificationLastImport() {
   return data.data;
 }
 
+export async function fetchNotificationTypes() {
+  const { data } = await api.get<{ data: string[] }>('/notifications/notif-types');
+  return data.data;
+}
+
 // ---- Import (permission WORK_ORDER 'create' di backend — sama dgn import Work Order) ----
 
 export async function previewNotificationImport(file: File) {

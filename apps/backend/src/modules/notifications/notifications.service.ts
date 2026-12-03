@@ -33,4 +33,9 @@ export class NotificationsService {
   getStageCounts(query: QueryNotificationDto) {
     return this.repository.getStageCounts(query);
   }
+
+  /** Daftar distinct Notifictn type (non-null) dari data yang sudah ter-import, utk dropdown filter. */
+  getNotifTypes() {
+    return this.repository.getDistinctNotifTypes();
+  }
 }

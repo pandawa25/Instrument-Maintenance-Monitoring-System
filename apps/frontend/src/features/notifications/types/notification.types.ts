@@ -61,6 +61,7 @@ export interface NotificationQueryParams {
   equipmentId?: string;
   areaId?: string;
   lifecycleStage?: NotificationLifecycleStage;
+  notifType?: string;
   dateFrom?: string;
   dateTo?: string;
   withoutWorkOrderOnly?: boolean;
