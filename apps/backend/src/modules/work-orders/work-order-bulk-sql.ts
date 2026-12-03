@@ -17,6 +17,19 @@
  * string ke SQL.
  */
 
+// DIPAKAI OLEH WorkOrderImportService SAJA — hanya untuk MEMBUAT/MENAUTKAN stub Notification
+// (identitas + link equipment) saat Work Order mereferensikan notification_no yang belum ada
+// sama sekali. SEJAK Notification punya import sendiri yang lebih kaya (lihat
+// NOTIFICATION_FULL_UPSERT_SQL di notification-bulk-sql.ts, dipakai NotificationImportService),
+// SQL ini SENGAJA TIDAK BOLEH menyebut kolom kaya (description/user_status/system_status/
+// lifecycle_stage/notif_type/notif_date/reported_by/priority) di klausa DO UPDATE SET —
+// kolom yang tidak disebut di situ otomatis DIPERTAHANKAN apa adanya oleh Postgres saat
+// konflik, sama persis mekanisme proteksi equipment_link_source di WORK_ORDER_UPSERT_SQL.
+// Efeknya: import Work Order boleh berulang kali menyegarkan equipment_id/functional_location
+// notifikasi (berguna untuk notifikasi yang kebetulan tidak muncul di export Notification
+// terbaru, lihat analisis overlap di PR ini), TANPA PERNAH menimpa status/deskripsi yang
+// sudah diisi lebih lengkap dari import Notification. JANGAN tambahkan kolom kaya ke SET
+// list di bawah ini — kalau butuh field itu, itu tugasnya NOTIFICATION_FULL_UPSERT_SQL.
 export const NOTIFICATION_UPSERT_SQL = `
 INSERT INTO notifications (
   id, notification_no, equipment_id, equipment_tag_raw, functional_location, plant,

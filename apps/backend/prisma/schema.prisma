@@ -42,6 +42,19 @@ enum WorkOrderLifecycleStage {
   CLOSED // CLSD
 }
 
+// Diturunkan dari token pertama kolom "System status" ERP khusus Notification (SAP PM) —
+// BEDA siklus dgn WorkOrderLifecycleStage di atas (notifikasi cuma 2 tahap, bukan 4), lihat
+// analisis export "Notif_03122026.xlsx": token pertama selalu NOPR atau NOCO, kadang didahului
+// prefix "DLFL" (flag "akan dihapus", bukan tahap siklus — di-skip saat derive, lihat
+// deriveNotificationLifecycleStage di notification-matching.util.ts). Suffix "ORAS" (Order
+// ASsigned) di kolom sama dipakai terpisah utk deteksi "sudah py Work Order atau belum"
+// (lihat Notification.lifecycleStage vs relasi workOrders[] — ORAS bukan bagian enum ini,
+// 100% korelasi dgn ada-tidaknya Order di source data, cukup dibaca dari relasi, bukan kolom).
+enum NotificationLifecycleStage {
+  IN_PROCESS // NOPR — notifikasi masih diproses
+  COMPLETED // NOCO — notifikasi selesai (termasuk yg diprefix DLFL)
+}
+
 // Lihat catatan di WorkOrder.equipmentLinkSource.
 enum WorkOrderEquipmentLinkSource {
   IMPORT
@@ -721,7 +734,11 @@ model CorrectiveMaintenanceTechnician {
 
 enum ImportEntityType {
   EQUIPMENT
-  WORK_ORDER // Import gabungan Notification + Order dari export SAP PM — lihat model WorkOrder
+  // Import Order dari export SAP PM (36 kolom) — lihat model WorkOrder & WorkOrderImportService.
+  // Sejak NOTIFICATION dipisah (lihat value di bawah), WORK_ORDER TIDAK LAGI sumber otoritatif
+  // field kaya Notification (description/status) — hanya boleh link/stub, lihat catatan
+  // NOTIFICATION_UPSERT_SQL di work-order-bulk-sql.ts.
+  WORK_ORDER
   // Import Corrective Maintenance dari export sistem e-SPK eksternal (format "Draft SPK",
   // 26 kolom + beberapa baris judul/filter sebelum header) — lihat MaintenanceImportService.
   // Beda dengan WORK_ORDER: equipmentId/technicianId/failureCategory WAJIB (NOT NULL) di
@@ -729,6 +746,12 @@ enum ImportEntityType {
   // sampai dikoreksi manual lewat PATCH import/:batchId/rows/:rowNumber — tidak ada pola
   // "commit dulu, link belakangan" seperti Antrian Belum Terhubung di Work Order.
   CORRECTIVE_MAINTENANCE
+  // Import Notification dari export SAP PM TERPISAH (26 kolom, beda dari export WORK_ORDER
+  // di atas — ERP ternyata punya 2 export berbeda, lihat NotificationImportService). Sumber
+  // OTORITATIF untuk field kaya Notification (description/status/dst) — upsert DO UPDATE
+  // semua field by notification_no. Sebagian notifikasi di sini belum py Order sama sekali
+  // (tahap proses belum sampai situ) — itu valid, bukan baris error.
+  NOTIFICATION
 }
 
 enum ImportMode {
@@ -845,17 +868,40 @@ model ImportBatchRow {
 
 // ================= Notification & Work Order (link ERP, mis. SAP PM) =================
 // Lihat docs/design-notification-work-order.md untuk analisis & keputusan desain lengkap.
-// Sumber data: export Excel ERP (36 kolom), di-import lewat ImportBatch(entityType=WORK_ORDER)
-// — 1 baris Excel = 1 Notification (upsert by notificationNo) + 1 WorkOrder (upsert by orderNo).
+// ERP ternyata punya DUA export terpisah (bukan satu seperti asumsi awal Phase 1):
+//   - entityType=NOTIFICATION (26 kolom) — lihat NotificationImportService. SUMBER OTORITATIF
+//     untuk seluruh field kaya di bawah (description/status/dst): upsert DO UPDATE semua field.
+//   - entityType=WORK_ORDER (36 kolom) — lihat WorkOrderImportService. Hanya pernah MEMBUAT
+//     Notification stub (identitas + equipment) kalau baris Work Order mereferensikan
+//     notification_no yang belum pernah ada sama sekali; kalau notifikasi itu SUDAH ADA
+//     (apalagi dari import Notification yang lebih lengkap), import Work Order TIDAK BOLEH
+//     menimpa field kaya-nya — lihat NOTIFICATION_UPSERT_SQL (ON CONFLICT DO NOTHING) di
+//     work-order-bulk-sql.ts, beda dgn NOTIFICATION_FULL_UPSERT_SQL (DO UPDATE) di
+//     notification-bulk-sql.ts.
+// Dua sumber ini "dikawinkan" lewat FK WorkOrder.notificationId, di-resolve by notificationNo
+// saat commit masing-masing — bukan 1 baris Excel = 1 Notification + 1 WorkOrder lagi seperti
+// asumsi lama (lihat analisis overlap: sebagian notifikasi belum py WO & sebaliknya, wajar
+// karena window/filter export ERP yang beda, BUKAN data rusak).
 // TIDAK menggantikan field manual notificationNumber/workOrderNumber dkk di CorrectiveMaintenance
 // (lihat field workOrderId di model itu) — keduanya hidup berdampingan, field manual jadi fallback
 // kalau WO resmi belum ter-import dari ERP.
-
-// File sumber TIDAK punya kolom status/deskripsi terpisah untuk Notification (hanya ada di level
-// Order) — model ini sengaja ramping, hanya identitas + link equipment.
 model Notification {
   id                 String    @id @default(uuid()) @db.Uuid
   notificationNo     String    @map("notification_no") @db.VarChar(50)
+  // Kolom "Notifictn type" ERP (mis. "M1") — identitas jenis notifikasi, ditampilkan apa adanya.
+  notifType          String?   @map("notif_type") @db.VarChar(10)
+  notifDate          DateTime? @map("notif_date") @db.Date
+  description        String?   @db.VarChar(255)
+  // Status mentah ERP — ditampilkan APA ADANYA (pola sama WorkOrder.userStatus/systemStatus),
+  // bukan di-mapping ke enum granular. lifecycleStage di bawah hanya menangkap bagian yang
+  // terbukti linear (token pertama systemStatus, skip prefix "DLFL") — lihat enum
+  // NotificationLifecycleStage. Suffix "ORAS" (Order ASsigned) SENGAJA tidak disimpan sbg kolom
+  // terpisah — 100% berkorelasi dgn ada-tidaknya relasi workOrders[], jadi cukup dibaca dari situ.
+  userStatus         String?   @map("user_status") @db.VarChar(100)
+  systemStatus       String?   @map("system_status") @db.VarChar(150)
+  lifecycleStage     NotificationLifecycleStage @default(IN_PROCESS) @map("lifecycle_stage")
+  reportedBy         String?   @map("reported_by") @db.VarChar(50)
+  priority           String?   @db.VarChar(10)
   equipmentId        String?   @map("equipment_id") @db.Uuid
   // Nilai mentah kolom "Equipment" ERP (mis. "108PV005/00") — disimpan APA ADANYA walau
   // equipmentId berhasil di-resolve, supaya baris yang GAGAL match (equipmentId null, termasuk
@@ -865,8 +911,10 @@ model Notification {
   functionalLocation String?   @map("functional_location") @db.VarChar(100)
   plant              String?   @db.VarChar(20)
   createdOnErp       DateTime? @map("created_on_erp") @db.Date
-  // Batch bulk-import yang membuat/meng-upsert baris ini — nullable untuk fleksibilitas skema,
-  // walau di Phase 1 semua Notification berasal dari import (tidak ada create manual).
+  // Batch bulk-import TERAKHIR yang meng-upsert baris ini — nullable untuk fleksibilitas skema.
+  // Bisa berasal dari batch entityType=NOTIFICATION (field kaya terisi/diupdate) ATAU
+  // entityType=WORK_ORDER (hanya kalau baris ini masih berupa stub, belum pernah di-import
+  // dari sisi Notification) — lihat catatan upsert di atas.
   importBatchId      String?   @map("import_batch_id") @db.Uuid
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
@@ -878,6 +926,7 @@ model Notification {
 
   @@index([equipmentId])
   @@index([importBatchId])
+  @@index([lifecycleStage])
   // Index biasa supaya schema tidak "buta" soal index di kolom ini — uniqueness sebenarnya
   // (PARTIAL, case-insensitive, hanya WHERE deleted_at IS NULL) ada di migration SQL manual,
   // pola sama persis dengan Equipment.tagNumber & SparePart.kimap (lihat catatan di sana).
