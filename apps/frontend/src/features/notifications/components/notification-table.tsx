@@ -1,4 +1,4 @@
-import { Bell, LinkIcon, Unlink } from 'lucide-react';
+import { Bell, LinkIcon, TriangleAlert, Unlink } from 'lucide-react';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { LoadingState } from '@/components/shared/loading-state';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -37,6 +37,7 @@ export function NotificationTable({ rows, isLoading, onView, sortBy, sortOrder, 
         <tr className="border-b border-border text-left text-xs font-medium uppercase tracking-wide text-text-muted">
           <SortableTh label="Tanggal Notif" field="notifDate" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />
           <th className="px-4 py-2.5">No. Notification</th>
+          <th className="px-4 py-2.5">Tipe</th>
           <th className="px-4 py-2.5">Deskripsi</th>
           <th className="px-4 py-2.5">Equipment</th>
           <th className="px-4 py-2.5">Work Order</th>
@@ -49,9 +50,26 @@ export function NotificationTable({ rows, isLoading, onView, sortBy, sortOrder, 
         {rows.map((row) => (
           <tr key={row.id} {...dataRowProps(() => onView(row))}>
             <td className="px-4 py-2.5 text-text-muted">{fmtDate(row.notifDate)}</td>
-            <td className="px-4 py-2.5 font-medium text-text">{row.notificationNo}</td>
+            <td className="px-4 py-2.5 font-medium text-text">
+              <span className="inline-flex items-center gap-1.5">
+                {row.notificationNo}
+                {row.isIncomplete && (
+                  <TriangleAlert
+                    className="h-3.5 w-3.5 shrink-0 text-warning"
+                    aria-label="Data belum lengkap"
+                  />
+                )}
+              </span>
+            </td>
+            <td className="px-4 py-2.5 text-text-muted">{row.notifType ?? '—'}</td>
             <td className="max-w-[220px] truncate px-4 py-2.5" title={row.description ?? undefined}>
-              {row.description ?? '—'}
+              {row.isIncomplete ? (
+                <span className="italic text-text-muted" title="Baru dikenal lewat referensi Work Order — belum ter-import dari file Notification ERP">
+                  Data belum lengkap
+                </span>
+              ) : (
+                (row.description ?? '—')
+              )}
             </td>
             <td className="px-4 py-2.5">
               {row.equipment ? (

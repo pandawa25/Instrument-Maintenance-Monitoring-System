@@ -19,6 +19,11 @@ export type NotifStageCounts = Record<NotificationLifecycleStage, number>;
 export interface Notification {
   id: string;
   notificationNo: string;
+  // true = baris ini cuma "stub" (dikenal lewat referensi notification_no di file Work
+  // Order), belum pernah ter-import dari file Notification ERP-nya sendiri — description &
+  // userStatus karena itu masih kosong. Dihitung di backend (NotificationsService), bukan di
+  // sini — lihat catatan di sana.
+  isIncomplete: boolean;
   notifType: string | null;
   notifDate: string | null;
   description: string | null;

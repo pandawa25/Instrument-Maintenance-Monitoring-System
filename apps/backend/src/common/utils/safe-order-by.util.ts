@@ -19,7 +19,17 @@ export function buildSafeOrderBy<T extends string>(
   sortOrder: 'asc' | 'desc',
   allowedFields: readonly T[],
   fallbackField: T,
-): Record<string, 'asc' | 'desc'> {
+  // Kolom nullable yang NULL-nya harus selalu di akhir, apa pun arah sort-nya — defaultnya
+  // Postgres untuk ORDER BY x DESC adalah NULLS FIRST, yang bikin baris "stub" (field belum
+  // diisi, mis. Notification yang baru dikenal dari referensi Work Order tapi belum pernah
+  // di-import dari file Notification sendiri — lihat NotificationsRepository) numpuk di
+  // halaman pertama dan terlihat seperti "data kosong semua". Tanpa daftar ini, perilaku
+  // sort kolom lain TIDAK berubah (backward compatible, default array kosong).
+  nullsLastFields: readonly T[] = [],
+): Record<string, 'asc' | 'desc' | { sort: 'asc' | 'desc'; nulls: 'last' }> {
   const field = sortBy && (allowedFields as readonly string[]).includes(sortBy) ? sortBy : fallbackField;
+  if ((nullsLastFields as readonly string[]).includes(field)) {
+    return { [field]: { sort: sortOrder, nulls: 'last' } };
+  }
   return { [field]: sortOrder };
 }

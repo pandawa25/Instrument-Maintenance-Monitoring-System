@@ -88,7 +88,9 @@ export class NotificationsRepository {
         where,
         skip: query.skip,
         take: query.limit,
-        orderBy: buildSafeOrderBy(query.sortBy, query.sortOrder, SORTABLE_FIELDS, 'notifDate'),
+        // notifDate NULLS LAST — lihat catatan di buildSafeOrderBy soal baris stub (belum
+        // pernah di-import dari file Notification sendiri) yang numpuk di atas kalau tidak.
+        orderBy: buildSafeOrderBy(query.sortBy, query.sortOrder, SORTABLE_FIELDS, 'notifDate', ['notifDate']),
         select: LIST_SELECT,
       }),
       this.prisma.notification.count({ where }),

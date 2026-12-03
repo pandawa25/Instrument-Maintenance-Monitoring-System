@@ -1,4 +1,4 @@
-import { Bell, LinkIcon, Unlink } from 'lucide-react';
+import { Bell, LinkIcon, TriangleAlert, Unlink } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { DetailDialog, type DetailField } from '@/components/shared/detail-dialog';
 import { StatusBadge } from '@/components/shared/status-badge';
@@ -81,28 +81,40 @@ export function NotificationDetailDialog({ notificationId, onOpenChange }: Props
       fields={fields}
       headerContent={
         notif && (
-          <div className="flex items-center gap-2">
-            <StatusBadge value={notif.lifecycleStage} />
-            {notif.equipment ? (
-              <span className="inline-flex items-center gap-1 text-xs text-success">
-                <LinkIcon className="h-3 w-3" />
-                Terhubung ke equipment
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-xs text-warning">
-                <Unlink className="h-3 w-3" /> Belum terhubung
-              </span>
+          <div className="space-y-2">
+            {notif.isIncomplete && (
+              <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-text">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                <span>
+                  Data belum lengkap — notifikasi ini baru dikenal lewat referensi di file Work Order, belum pernah
+                  ter-import dari file Notification ERP sendiri. Deskripsi, status, dan priority akan terisi otomatis
+                  setelah file Notification yang memuat nomor ini di-import.
+                </span>
+              </div>
             )}
-            {notif.equipment && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-2 text-xs"
-                onClick={() => navigate(`/equipment/${notif.equipment!.id}`)}
-              >
-                Lihat Equipment
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              <StatusBadge value={notif.lifecycleStage} />
+              {notif.equipment ? (
+                <span className="inline-flex items-center gap-1 text-xs text-success">
+                  <LinkIcon className="h-3 w-3" />
+                  Terhubung ke equipment
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs text-warning">
+                  <Unlink className="h-3 w-3" /> Belum terhubung
+                </span>
+              )}
+              {notif.equipment && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs"
+                  onClick={() => navigate(`/equipment/${notif.equipment!.id}`)}
+                >
+                  Lihat Equipment
+                </Button>
+              )}
+            </div>
           </div>
         )
       }
