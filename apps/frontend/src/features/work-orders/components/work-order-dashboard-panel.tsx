@@ -38,7 +38,7 @@ export function WorkOrderDashboardPanel() {
         <Card>
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <h3 className="text-sm font-semibold text-text">Work Order Terbaru (ERP)</h3>
-            <Link to="/work-orders" className="text-xs font-medium text-primary hover:underline">
+            <Link to="/work-orders" state={{ view: 'work-orders' }} className="text-xs font-medium text-primary hover:underline">
               Lihat semua
             </Link>
           </div>
@@ -61,7 +61,7 @@ export function WorkOrderDashboardPanel() {
                 </thead>
                 <tbody>
                   {recent.data.map((wo) => (
-                    <tr key={wo.id} {...dataRowProps(() => navigate('/work-orders'))}>
+                    <tr key={wo.id} {...dataRowProps(() => navigate('/work-orders', { state: { view: 'work-orders' } }))}>
                       <td className="px-4 py-2 font-medium text-text">{wo.orderNo}</td>
                       <td className="px-4 py-2 text-text-muted">{wo.equipment?.tagNumber ?? '—'}</td>
                       <td className="px-4 py-2 text-text-muted">{fmtDate(wo.basicStartDate)}</td>

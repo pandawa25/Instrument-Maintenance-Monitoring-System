@@ -41,7 +41,16 @@ export interface WorkOrder {
   // Catatan manual internal (bukan field ERP) — lihat WorkOrder.remarks di schema.prisma.
   remarks: string | null;
   isHighlighted: boolean;
-  notification: { id: string; notificationNo: string } | null;
+  // userStatus/systemStatus/lifecycleStage di sini milik NOTIFICATION — TERPISAH dari
+  // userStatus/systemStatus/lifecycleStage milik WorkOrder sendiri di atas (2 entity, 2
+  // status independen, lihat docs dual-source di backend schema.prisma).
+  notification: {
+    id: string;
+    notificationNo: string;
+    userStatus: string | null;
+    systemStatus: string | null;
+    lifecycleStage: 'IN_PROCESS' | 'COMPLETED';
+  } | null;
   equipment: {
     id: string;
     tagNumber: string;

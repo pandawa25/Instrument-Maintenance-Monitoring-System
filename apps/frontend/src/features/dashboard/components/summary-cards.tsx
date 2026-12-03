@@ -68,7 +68,7 @@ export function SummaryCards({ summary, isLoading }: Props) {
       icon: Unlink,
       accent: 'text-warning',
       hint: 'Equipment hasil import ERP belum ter-link',
-      onClick: () => navigate('/work-orders'),
+      onClick: () => navigate('/work-orders', { state: { view: 'work-orders', tab: 'unmatched' } }),
     });
   }
 

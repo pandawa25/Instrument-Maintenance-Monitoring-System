@@ -32,7 +32,11 @@ const LIST_SELECT = {
   equipmentLinkSource: true,
   remarks: true,
   isHighlighted: true,
-  notification: { select: { id: true, notificationNo: true } },
+  // userStatus/systemStatus/lifecycleStage Notification diikutkan di sini supaya frontend
+  // bisa menampilkan status Notification TERPISAH dari status Work Order sendiri (field
+  // userStatus/systemStatus/lifecycleStage di root select atas adalah milik WorkOrder) —
+  // lihat catatan dual-source di schema.prisma model Notification.
+  notification: { select: { id: true, notificationNo: true, userStatus: true, systemStatus: true, lifecycleStage: true } },
   equipment: {
     select: { id: true, tagNumber: true, service: true, area: { select: { id: true, areaCode: true, areaName: true } } },
   },

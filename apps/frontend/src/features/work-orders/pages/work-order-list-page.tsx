@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/select';
 import { SearchInput } from '@/components/shared/search-input';
 import { Pagination } from '@/components/shared/pagination';
 import { PageHeader } from '@/components/shared/page-header';
+import { Tabs, TabPanel } from '@/components/ui/tabs';
 import { HighlightConfirmDialog } from '@/components/shared/highlight-confirm-dialog';
 import { useHighlightConfirm } from '@/lib/use-highlight-confirm';
 import {
@@ -21,6 +22,7 @@ import { LifecycleStepper } from '../components/lifecycle-stepper';
 import { WorkOrderTable, type WorkOrderSortableField } from '../components/work-order-table';
 import { WorkOrderDetailDialog } from '../components/work-order-detail-dialog';
 import { WorkOrderImportDialog } from '../components/work-order-import-dialog';
+import { NotificationListPage } from '@/features/notifications/pages/notification-list-page';
 import { usePermission } from '@/store/auth.store';
 import type { WorkOrder, WorkOrderLifecycleStage, WorkOrderQueryParams } from '../types/work-order.types';
 
@@ -35,15 +37,20 @@ const DEFAULT_PARAMS: WorkOrderQueryParams = {
   sortOrder: 'desc',
 };
 
-// Modul Notification & Work Order (link ERP) — lihat docs/design-notification-work-order.md.
-// Stepper di atas = ringkasan + filter klik (bukan workflow yang bisa diubah manual, lihat
-// LifecycleStepper). Tab "Antrian Belum Terhubung" memakai filter unmatchedOnly yang sama.
+// Modul gabungan "Notifikasi" & "Work Order" — ERP-nya punya 2 export TERPISAH (lihat
+// catatan dual-source di schema.prisma backend), jadi ditampilkan sebagai 2 tab, bukan 1
+// tabel gabungan seperti versi awal. Stepper di tiap tab = ringkasan + filter klik (bukan
+// workflow yang bisa diubah manual). Tab "Antrian Belum Terhubung" di masing-masing panel
+// memakai filter unmatchedOnly entity itu sendiri.
 interface NavState {
   lifecycleStage?: WorkOrderLifecycleStage;
   tab?: 'all' | 'unmatched';
+  // Tab luar mana yang aktif saat halaman dibuka dari tempat lain (mis. panel Dashboard).
+  // Default diturunkan otomatis dari field lain di bawah kalau tidak di-set eksplisit.
+  view?: 'notifications' | 'work-orders';
 }
 
-export function WorkOrderListPage() {
+function WorkOrderTabPanel({ navState, openIdFromUrl }: { navState: NavState | null; openIdFromUrl: string | null }) {
   // Import ERP butuh permission create pada modul WORK_ORDER (sama dengan yang dicek
   // backend di POST import/preview & import/:batchId/commit) — BUKAN role Admin secara
   // khusus, supaya Teknisi (yang di seed default sudah dapat CRUD penuh modul ini) juga
@@ -53,11 +60,6 @@ export function WorkOrderListPage() {
   // backend: @RequirePermission(PermissionModule.WORK_ORDER, 'edit') di endpoint
   // PATCH /work-orders/:id/highlight).
   const canEditHighlight = usePermission('WORK_ORDER', 'edit');
-  // State navigasi opsional dari halaman lain (mis. kartu/panel Dashboard) — pola sama
-  // dengan EquipmentDetailPage (location.state?.mode) — supaya klik di Dashboard bisa
-  // langsung membawa filter yang relevan ke sini.
-  const location = useLocation();
-  const navState = location.state as NavState | null;
   const { data: orderTypes } = useWorkOrderOrderTypes();
   const { data: lastImport } = useWorkOrderLastImport();
   const [params, setParams] = useState<WorkOrderQueryParams>({
@@ -67,7 +69,6 @@ export function WorkOrderListPage() {
   const [tab, setTab] = useState<'all' | 'unmatched'>(navState?.tab ?? 'all');
   // Deep-link dari halaman Highlight Pekerjaan: ?open=<id> auto-buka dialog detail WO
   // tersebut tanpa perlu rute per-id (list ini memang pakai dialog, bukan halaman detail).
-  const openIdFromUrl = new URLSearchParams(location.search).get('open');
   const [viewingId, setViewingId] = useState<string | null>(openIdFromUrl);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -96,38 +97,32 @@ export function WorkOrderListPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        icon={ClipboardList}
-        title="Work Order & Notifikasi"
-        description="Data Notification & Work Order hasil import dari ERP (mis. SAP PM), terhubung ke Equipment lewat Tag Number."
-        action={
-          canImport && (
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              <UploadCloud className="h-4 w-4" />
-              Import dari ERP
-            </Button>
-          )
-        }
-      />
-
-      <div className="flex items-center gap-1.5 text-xs text-text-muted">
-        <History className="h-3.5 w-3.5" />
-        {lastImport?.committedAt ? (
-          <span>
-            Data terakhir diupdate{' '}
-            <span className="font-medium text-text">
-              {new Date(lastImport.committedAt).toLocaleDateString('id-ID', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-xs text-text-muted">
+          <History className="h-3.5 w-3.5" />
+          {lastImport?.committedAt ? (
+            <span>
+              Data terakhir diupdate{' '}
+              <span className="font-medium text-text">
+                {new Date(lastImport.committedAt).toLocaleDateString('id-ID', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+              {lastImport.filename && <> — file: {lastImport.filename}</>}
             </span>
-            {lastImport.filename && <> — file: {lastImport.filename}</>}
-          </span>
-        ) : (
-          <span>Belum pernah ada import dari ERP</span>
+          ) : (
+            <span>Belum pernah ada import dari ERP</span>
+          )}
+        </div>
+        {canImport && (
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <UploadCloud className="h-4 w-4" />
+            Import Work Order dari ERP
+          </Button>
         )}
       </div>
 
@@ -223,6 +218,49 @@ export function WorkOrderListPage() {
         loading={highlightConfirm.isToggling}
         onConfirm={highlightConfirm.confirmToggle}
       />
+    </div>
+  );
+}
+
+export function WorkOrderListPage() {
+  // State navigasi opsional dari halaman lain (mis. kartu/panel Dashboard) — pola sama
+  // dengan EquipmentDetailPage (location.state?.mode) — supaya klik di Dashboard bisa
+  // langsung membawa filter + tab luar yang relevan ke sini.
+  const location = useLocation();
+  const navState = location.state as NavState | null;
+  const openIdFromUrl = new URLSearchParams(location.search).get('open');
+  // Default tab luar: kalau ada sinyal yang jelas-jelas soal Work Order (filter stage/tab
+  // dari Dashboard, atau deep-link ?open= dari Highlight Pekerjaan), langsung ke tab Work
+  // Order. Selain itu default ke Notifikasi (tahap pertama alur ERP: Notifikasi dulu baru
+  // eskalasi jadi Work Order).
+  const [outerTab, setOuterTab] = useState<'notifications' | 'work-orders'>(
+    navState?.view ?? (navState?.lifecycleStage || navState?.tab || openIdFromUrl ? 'work-orders' : 'notifications'),
+  );
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        icon={ClipboardList}
+        title="Notifikasi & Work Order"
+        description="Data Notification & Work Order hasil import dari ERP (mis. SAP PM), terhubung ke Equipment lewat Tag Number. ERP mengekspor keduanya secara terpisah — status masing-masing independen."
+      />
+
+      <Tabs
+        tabs={[
+          { value: 'notifications', label: 'Notifikasi' },
+          { value: 'work-orders', label: 'Work Order' },
+        ]}
+        value={outerTab}
+        onChange={(v) => setOuterTab(v as 'notifications' | 'work-orders')}
+      />
+
+      <TabPanel active={outerTab === 'notifications'}>
+        <NotificationListPage />
+      </TabPanel>
+
+      <TabPanel active={outerTab === 'work-orders'}>
+        <WorkOrderTabPanel navState={navState} openIdFromUrl={openIdFromUrl} />
+      </TabPanel>
     </div>
   );
 }

@@ -97,7 +97,25 @@ export function WorkOrderDetailDialog({ workOrderId, onOpenChange }: Props) {
 
   const fields: DetailField[] = wo
     ? [
-        { section: 'Identitas', label: 'No. Notification', value: wo.notification?.notificationNo },
+        {
+          section: 'Identitas',
+          label: 'No. Notification',
+          // Status di sini MILIK NOTIFICATION — beda dari badge "Status ERP" (WorkOrder) di
+          // bawah. Dipisahkan secara visual supaya tidak tertukar (lihat permintaan: "bedakan
+          // status notifikasi dan status work order").
+          value: wo.notification ? (
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              {wo.notification.notificationNo}
+              <StatusBadge value={wo.notification.lifecycleStage} />
+              {wo.notification.userStatus && (
+                <span className="text-xs text-text-muted">({wo.notification.userStatus})</span>
+              )}
+            </span>
+          ) : (
+            <span className="text-text-muted">Belum ada Notification tercatat</span>
+          ),
+          fullWidth: true,
+        },
         { section: 'Identitas', label: 'No. Order', value: wo.orderNo },
         { section: 'Identitas', label: 'Order Type', value: wo.orderType },
         { section: 'Identitas', label: 'Deskripsi', value: wo.description, fullWidth: true },
@@ -109,8 +127,10 @@ export function WorkOrderDetailDialog({ workOrderId, onOpenChange }: Props) {
         { section: 'Jadwal', label: 'Basic Start Date', value: fmtDate(wo.basicStartDate) },
         { section: 'Jadwal', label: 'Basic Finish Date', value: fmtDate(wo.basicFinDate) },
 
-        { section: 'Status ERP', label: 'User Status', value: wo.userStatus },
-        { section: 'Status ERP', label: 'System Status', value: wo.systemStatus },
+        // Label section eksplisit "Work Order" (bukan cuma "Status ERP") supaya jelas beda
+        // dengan status Notification di field "No. Notification" di atas.
+        { section: 'Status Work Order', label: 'User Status', value: wo.userStatus },
+        { section: 'Status Work Order', label: 'System Status', value: wo.systemStatus },
 
         ...(wo.correctiveMaintenance.length > 0
           ? [

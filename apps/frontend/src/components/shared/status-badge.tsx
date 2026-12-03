@@ -42,6 +42,9 @@ const STATUS_STYLES: Record<string, string> = {
   RELEASED: 'bg-secondary/10 text-secondary-badge-text border-secondary/30',
   TECHNICALLY_COMPLETED: 'bg-warning/10 text-warning-badge-text border-warning/30',
   CLOSED: 'bg-success/10 text-success-badge-text border-success/30',
+  // NotificationLifecycleStage (COMPLETED dipakai bareng WorkOrderLifecycleStage di atas,
+  // sudah ada) — IN_PROCESS dipisah warnanya dari CREATED (WO) biar tidak dikira sama.
+  IN_PROCESS: 'bg-secondary/10 text-secondary-badge-text border-secondary/30',
 };
 
 // Warna dot sama dengan warna teks badge-nya — dipetakan dari STATUS_STYLES (bukan
