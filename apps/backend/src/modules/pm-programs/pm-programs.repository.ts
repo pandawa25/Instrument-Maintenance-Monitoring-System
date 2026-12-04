@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -12,12 +13,29 @@ import { UpdatePmProgramDto } from './dto/update-pm-program.dto';
 // yang sudah di-soft-delete, sehingga "Total Periode" lebih besar dari daftar yang tampil.
 const ACTIVE_PERIODS = { where: { deletedAt: null } } as const;
 
+// Batas baris per createMany — konsisten dengan pola yang sama di PmPeriodsRepository.
+const INSERT_CHUNK_SIZE = 1000;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+  return chunks;
+}
+
 const DETAIL_INCLUDE = {
   vendor: { select: { id: true, name: true } },
   equipment: {
     include: {
       equipment: {
-        select: { id: true, tagNumber: true, service: true, area: { select: { areaCode: true } } },
+        select: {
+          id: true,
+          tagNumber: true,
+          service: true,
+          area: { select: { areaCode: true } },
+          // Diikutkan supaya "Equipment Tercakup" di halaman detail bisa dikelompokkan
+          // per Instrument Type (lihat PmProgramsService.toDetail()).
+          instrumentName: { select: { id: true, code: true, name: true } },
+        },
       },
     },
   },
@@ -135,8 +153,125 @@ export class PmProgramsRepository {
         }
       }
 
+      // Equipment program berubah -> Periode yang BELUM selesai (lihat syncPeriodEquipment)
+      // ikut disesuaikan supaya "Total Equipment" per Periode tidak basi/ketinggalan.
+      // Checklist template untuk execution BARU dibaca dari checklist yang sudah diupdate
+      // di atas, sehingga equipment baru ikut dapat checklist terkini program.
+      if (equipmentIds) {
+        await this.syncPeriodEquipment(tx, id, equipmentIds);
+      }
+
       return tx.pmProgram.findFirst({ where: { id }, include: DETAIL_INCLUDE });
     }, { timeout: 30_000, maxWait: 10_000 });
+  }
+
+  /**
+   * Opsi A (disetujui): samakan baris PmPeriodExecution tiap Periode yang BELUM selesai
+   * dengan daftar equipment program yang terkini.
+   *
+   * "Belum selesai" = ada minimal 1 execution aktif yang statusnya bukan COMPLETED/CANCELLED,
+   * ATAU periode itu belum punya execution sama sekali. Periode yang SEMUA execution-nya
+   * sudah resolved (Completed/Cancelled) dianggap histori tertutup — TIDAK disentuh sama
+   * sekali, konsisten dengan aturan "periode dengan completed execution tidak bisa dihapus".
+   *
+   * - Equipment baru di program -> dibuatkan execution PENDING + checklist (snapshot dari
+   *   checklist program TERKINI), di tiap periode yang belum selesai.
+   * - Equipment yang dikeluarkan dari program -> execution-nya di periode yang belum selesai:
+   *     - kalau masih benar-benar kosong (status PENDING, belum ada tanggal/hasil/catatan sama
+   *       sekali) -> dihapus permanen (tidak ada histori yang hilang).
+   *     - kalau sudah ada data (apa pun statusnya, kecuali sudah Completed) -> ditandai
+   *       CANCELLED (bukan dihapus) supaya catatan yang sudah terisi tidak hilang.
+   *     - kalau sudah Completed -> dibiarkan apa adanya (pekerjaan itu sudah benar-benar
+   *       selesai dikerjakan, tidak dibatalkan retroaktif hanya karena equipment keluar dari
+   *       cakupan program ke depannya).
+   */
+  private async syncPeriodEquipment(tx: any, pmProgramId: string, currentEquipmentIds: string[]) {
+    const currentSet = new Set(currentEquipmentIds);
+
+    const checklistTemplate = await tx.pmChecklistItem.findMany({
+      where: { pmProgramId, deletedAt: null },
+      orderBy: { sortOrder: 'asc' },
+      include: { activityType: { select: { name: true } } },
+    });
+
+    const periods = await tx.pmPeriod.findMany({
+      where: { pmProgramId, deletedAt: null },
+      select: {
+        id: true,
+        executions: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            equipmentId: true,
+            status: true,
+            executionDate: true,
+            result: true,
+            findings: true,
+            actionTaken: true,
+          },
+        },
+      },
+    });
+
+    for (const period of periods) {
+      const resolvedCount = period.executions.filter(
+        (e: any) => e.status === 'COMPLETED' || e.status === 'CANCELLED',
+      ).length;
+      const isClosed = period.executions.length > 0 && resolvedCount === period.executions.length;
+      if (isClosed) continue; // histori tertutup, jangan disentuh
+
+      const existingEquipmentIds = new Set(period.executions.map((e: any) => e.equipmentId));
+
+      // --- Equipment baru -> tambah execution PENDING ---
+      const toAdd = currentEquipmentIds.filter((eqId) => !existingEquipmentIds.has(eqId));
+      if (toAdd.length) {
+        const newExecutions = toAdd.map((equipmentId) => ({ id: randomUUID(), pmPeriodId: period.id, equipmentId }));
+        for (const rows of chunk(newExecutions, INSERT_CHUNK_SIZE)) {
+          await tx.pmPeriodExecution.createMany({ data: rows });
+        }
+        if (checklistTemplate.length) {
+          const checklistRows = newExecutions.flatMap((execution: any) =>
+            checklistTemplate.map((item: any) => ({
+              pmPeriodExecutionId: execution.id,
+              activityTypeName: item.activityType.name,
+              description: item.description,
+              sortOrder: item.sortOrder,
+            })),
+          );
+          for (const rows of chunk(checklistRows, INSERT_CHUNK_SIZE)) {
+            await tx.pmExecutionChecklistResult.createMany({ data: rows });
+          }
+        }
+      }
+
+      // --- Equipment dikeluarkan dari program -> hapus (kalau kosong) atau cancel ---
+      const toRemove = period.executions.filter((e: any) => !currentSet.has(e.equipmentId));
+      const toHardDeleteIds: string[] = [];
+      const toCancelIds: string[] = [];
+      for (const execution of toRemove) {
+        if (execution.status === 'COMPLETED') continue; // pekerjaan selesai, jangan diotak-atik
+        const isUntouched =
+          execution.status === 'PENDING' &&
+          !execution.executionDate &&
+          !execution.result &&
+          !execution.findings &&
+          !execution.actionTaken;
+        if (isUntouched) {
+          toHardDeleteIds.push(execution.id);
+        } else if (execution.status !== 'CANCELLED') {
+          toCancelIds.push(execution.id);
+        }
+      }
+      if (toHardDeleteIds.length) {
+        await tx.pmPeriodExecution.deleteMany({ where: { id: { in: toHardDeleteIds } } });
+      }
+      if (toCancelIds.length) {
+        await tx.pmPeriodExecution.updateMany({
+          where: { id: { in: toCancelIds } },
+          data: { status: 'CANCELLED', isHighlighted: false },
+        });
+      }
+    }
   }
 
   softDelete(id: string) {

@@ -4,7 +4,9 @@ export interface EquipmentOption {
   id: string;
   tagNumber: string;
   service: string;
+  areaId: string;
   area: { areaCode: string };
+  instrumentName: { id: string; code: string; name: string };
 }
 
 // Dipakai untuk checkbox multi-select equipment di form PM Program.

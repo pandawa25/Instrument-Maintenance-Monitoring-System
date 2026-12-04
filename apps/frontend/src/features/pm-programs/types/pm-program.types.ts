@@ -6,11 +6,18 @@ export interface PmProgramVendorRef {
   name: string;
 }
 
+export interface PmProgramEquipmentInstrumentName {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface PmProgramEquipmentRef {
   id: string;
   tagNumber: string;
   service: string;
   areaCode: string;
+  instrumentName: PmProgramEquipmentInstrumentName;
 }
 
 export interface PmProgramActivityTypeRef {

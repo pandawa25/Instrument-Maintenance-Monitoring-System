@@ -164,6 +164,8 @@ export class EquipmentRepository {
   /**
    * Dropdown ringan (tanpa batas limit paginasi) — dipakai mis. untuk multi-select
    * equipment di form PM Program. Sengaja tidak include semua relasi seperti findMany().
+   * areaId & instrumentName diikutkan supaya picker PM Program bisa filter
+   * per Area / Instrument Type tanpa round-trip tambahan.
    */
   findAllForDropdown() {
     return this.prisma.equipment.findMany({
@@ -173,7 +175,9 @@ export class EquipmentRepository {
         id: true,
         tagNumber: true,
         service: true,
+        areaId: true,
         area: { select: { areaCode: true } },
+        instrumentName: { select: { id: true, code: true, name: true } },
       },
     });
   }

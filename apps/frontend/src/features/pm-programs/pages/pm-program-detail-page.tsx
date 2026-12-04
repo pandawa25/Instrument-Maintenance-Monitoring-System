@@ -47,6 +47,22 @@ export function PmProgramDetailPage() {
   const { data: program, isLoading: isLoadingProgram } = usePmProgramDetail(id);
   const { data: periods, isLoading: isLoadingPeriods } = usePmPeriods(id);
 
+  // Dikelompokkan per Instrument Type supaya 300+ equipment tidak jadi satu daftar tag
+  // number yang rata tanpa konteks (lihat permintaan "pisahkan berdasarkan nama equipment").
+  const equipmentGroups = useMemo(() => {
+    if (!program) return [];
+    const groups = new Map<string, { name: string; items: typeof program.equipment }>();
+    for (const eq of program.equipment) {
+      const key = eq.instrumentName?.id ?? 'unknown';
+      const name = eq.instrumentName?.name ?? 'Lainnya';
+      if (!groups.has(key)) groups.set(key, { name, items: [] });
+      groups.get(key)!.items.push(eq);
+    }
+    return Array.from(groups.values())
+      .map((g) => ({ ...g, items: [...g.items].sort((a, b) => a.tagNumber.localeCompare(b.tagNumber)) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [program]);
+
   // Usulan tanggal periode berikutnya. Nomor periode sendiri diusulkan oleh backend
   // (lihat useNextPmPeriodNumber di form) karena harus ikut menghitung periode yang sudah dihapus.
   const suggestedDate = useMemo(() => {
@@ -87,15 +103,22 @@ export function PmProgramDetailPage() {
         </div>
 
         {program.equipment.length > 0 && (
-          <div className="mt-4">
-            <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-text-muted">Equipment Tercakup</p>
-            <div className="flex flex-wrap gap-1.5">
-              {program.equipment.map((eq) => (
-                <span key={eq.id} className="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-xs text-text">
-                  {eq.tagNumber}
-                </span>
-              ))}
-            </div>
+          <div className="mt-4 space-y-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-text-muted">Equipment Tercakup</p>
+            {equipmentGroups.map((group) => (
+              <div key={group.name}>
+                <p className="mb-1.5 text-xs font-semibold text-text">
+                  {group.name} <span className="font-normal text-text-muted">({group.items.length})</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {group.items.map((eq) => (
+                    <span key={eq.id} className="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-xs text-text">
+                      {eq.tagNumber}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </Card>

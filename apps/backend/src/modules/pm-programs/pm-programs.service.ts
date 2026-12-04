@@ -50,6 +50,7 @@ export class PmProgramsService {
         tagNumber: e.equipment.tagNumber,
         service: e.equipment.service,
         areaCode: e.equipment.area.areaCode,
+        instrumentName: e.equipment.instrumentName,
       })),
       checklistItems: row.checklistItems.map((c: any) => ({
         id: c.id,
