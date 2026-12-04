@@ -125,6 +125,16 @@ export class PmProgramsService {
     return this.toDetail(updated);
   }
 
+  /**
+   * Trigger manual "Sinkronkan Equipment" — backfill Periode yang belum pernah tersentuh
+   * auto-sync (mis. equipment program diubah sebelum fitur ini ada), atau sekadar alat
+   * verifikasi kalau ada laporan "tidak sync". Lihat PmProgramsRepository.syncPeriodEquipment().
+   */
+  async resyncPeriods(id: string) {
+    await this.findOne(id);
+    return this.repository.resyncPeriodEquipment(id);
+  }
+
   async remove(id: string) {
     await this.findOne(id);
 

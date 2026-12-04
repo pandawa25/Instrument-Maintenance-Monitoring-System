@@ -166,6 +166,26 @@ export class PmProgramsRepository {
   }
 
   /**
+   * Sinkronkan ulang equipment Periode secara manual — dipakai tombol "Sinkronkan Equipment"
+   * di halaman detail Program. Berguna untuk:
+   * (a) backfill Periode yang equipment Program-nya berubah SEBELUM fitur auto-sync ini ada,
+   * (b) alat verifikasi kalau ada laporan "tidak sync" — hasil panggilan ini independen dari
+   *     cache frontend, jadi langsung menunjukkan apakah datanya memang belum sinkron di DB.
+   * Equipment program diambil ulang dari tabel pm_program_equipment TERKINI (bukan dari input
+   * user), supaya hasilnya selalu konsisten dengan apa yang tersimpan saat ini.
+   */
+  async resyncPeriodEquipment(pmProgramId: string) {
+    return this.prisma.$transaction(async (tx: any) => {
+      const programEquipment = await tx.pmProgramEquipment.findMany({
+        where: { pmProgramId },
+        select: { equipmentId: true },
+      });
+      const equipmentIds = programEquipment.map((pe: any) => pe.equipmentId);
+      return this.syncPeriodEquipment(tx, pmProgramId, equipmentIds);
+    }, { timeout: 30_000, maxWait: 10_000 });
+  }
+
+  /**
    * Opsi A (disetujui): samakan baris PmPeriodExecution tiap Periode yang BELUM selesai
    * dengan daftar equipment program yang terkini.
    *
@@ -187,6 +207,7 @@ export class PmProgramsRepository {
    */
   private async syncPeriodEquipment(tx: any, pmProgramId: string, currentEquipmentIds: string[]) {
     const currentSet = new Set(currentEquipmentIds);
+    const summary = { periodsChecked: 0, periodsSkippedClosed: 0, added: 0, hardDeleted: 0, cancelled: 0 };
 
     const checklistTemplate = await tx.pmChecklistItem.findMany({
       where: { pmProgramId, deletedAt: null },
@@ -214,17 +235,22 @@ export class PmProgramsRepository {
     });
 
     for (const period of periods) {
+      summary.periodsChecked += 1;
       const resolvedCount = period.executions.filter(
         (e: any) => e.status === 'COMPLETED' || e.status === 'CANCELLED',
       ).length;
       const isClosed = period.executions.length > 0 && resolvedCount === period.executions.length;
-      if (isClosed) continue; // histori tertutup, jangan disentuh
+      if (isClosed) {
+        summary.periodsSkippedClosed += 1;
+        continue; // histori tertutup, jangan disentuh
+      }
 
       const existingEquipmentIds = new Set(period.executions.map((e: any) => e.equipmentId));
 
       // --- Equipment baru -> tambah execution PENDING ---
       const toAdd = currentEquipmentIds.filter((eqId) => !existingEquipmentIds.has(eqId));
       if (toAdd.length) {
+        summary.added += toAdd.length;
         const newExecutions = toAdd.map((equipmentId) => ({ id: randomUUID(), pmPeriodId: period.id, equipmentId }));
         for (const rows of chunk(newExecutions, INSERT_CHUNK_SIZE)) {
           await tx.pmPeriodExecution.createMany({ data: rows });
@@ -263,15 +289,19 @@ export class PmProgramsRepository {
         }
       }
       if (toHardDeleteIds.length) {
+        summary.hardDeleted += toHardDeleteIds.length;
         await tx.pmPeriodExecution.deleteMany({ where: { id: { in: toHardDeleteIds } } });
       }
       if (toCancelIds.length) {
+        summary.cancelled += toCancelIds.length;
         await tx.pmPeriodExecution.updateMany({
           where: { id: { in: toCancelIds } },
           data: { status: 'CANCELLED', isHighlighted: false },
         });
       }
     }
+
+    return summary;
   }
 
   softDelete(id: string) {

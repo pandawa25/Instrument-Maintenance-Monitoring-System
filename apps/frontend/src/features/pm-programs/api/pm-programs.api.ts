@@ -32,3 +32,16 @@ export async function updatePmProgram(id: string, payload: Partial<PmProgramForm
 export async function deletePmProgram(id: string) {
   await api.delete(`/pm-programs/${id}`);
 }
+
+export interface ResyncPeriodsResult {
+  periodsChecked: number;
+  periodsSkippedClosed: number;
+  added: number;
+  hardDeleted: number;
+  cancelled: number;
+}
+
+export async function resyncPmProgramPeriods(id: string) {
+  const { data } = await api.post<{ data: ResyncPeriodsResult }>(`/pm-programs/${id}/resync-periods`);
+  return data.data;
+}

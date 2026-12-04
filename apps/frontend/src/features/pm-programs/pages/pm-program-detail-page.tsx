@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, Plus } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Plus, RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { PageHeader } from '@/components/shared/page-header';
 import { LoadingState } from '@/components/shared/loading-state';
 import { usePermission } from '@/store/auth.store';
-import { usePmProgramDetail } from '../hooks/use-pm-programs';
+import { usePmProgramDetail, useResyncPmProgramPeriods } from '../hooks/use-pm-programs';
+import { getErrorMessage } from '@/lib/axios';
 import { usePmPeriods } from '../hooks/use-pm-periods';
 import type { PmPeriodListItem } from '../types/pm-period.types';
 import { PmPeriodList } from '../components/pm-period-list';
@@ -46,6 +48,23 @@ export function PmProgramDetailPage() {
 
   const { data: program, isLoading: isLoadingProgram } = usePmProgramDetail(id);
   const { data: periods, isLoading: isLoadingPeriods } = usePmPeriods(id);
+  const resyncMutation = useResyncPmProgramPeriods();
+
+  async function handleResyncPeriods() {
+    if (!id) return;
+    try {
+      const result = await resyncMutation.mutateAsync(id);
+      if (result.added === 0 && result.hardDeleted === 0 && result.cancelled === 0) {
+        toast.success('Equipment Periode sudah sinkron, tidak ada yang perlu diubah');
+      } else {
+        toast.success(
+          `Sinkron selesai — ${result.added} equipment ditambahkan, ${result.hardDeleted} dihapus, ${result.cancelled} ditandai dibatalkan (${result.periodsSkippedClosed} periode selesai dilewati)`,
+        );
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Gagal menyinkronkan equipment Periode'));
+    }
+  }
 
   // Dikelompokkan per Instrument Type supaya 300+ equipment tidak jadi satu daftar tag
   // number yang rata tanpa konteks (lihat permintaan "pisahkan berdasarkan nama equipment").
@@ -92,7 +111,17 @@ export function PmProgramDetailPage() {
         description={`Vendor: ${program.vendor.name} · Frekuensi: ${program.frequencyValue} ${
           FREQUENCY_UNIT_LABEL[program.frequencyUnit] ?? program.frequencyUnit
         } · Mulai ${new Date(program.startDate).toLocaleDateString('id-ID')}`}
-        action={<StatusBadge value={program.status} />}
+        action={
+          <div className="flex items-center gap-2">
+            {canCreatePeriod && (
+              <Button variant="outline" size="sm" onClick={handleResyncPeriods} disabled={resyncMutation.isPending}>
+                <RefreshCw className={`h-3.5 w-3.5 ${resyncMutation.isPending ? 'animate-spin' : ''}`} />
+                Sinkronkan Equipment
+              </Button>
+            )}
+            <StatusBadge value={program.status} />
+          </div>
+        }
       />
 
       <Card className="p-5">

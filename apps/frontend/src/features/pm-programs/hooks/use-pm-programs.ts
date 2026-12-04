@@ -4,11 +4,16 @@ import {
   deletePmProgram,
   fetchPmProgramById,
   fetchPmPrograms,
+  resyncPmProgramPeriods,
   updatePmProgram,
 } from '../api/pm-programs.api';
 import type { PmProgramFormValues, PmProgramQueryParams } from '../types/pm-program.types';
 
 const PM_PROGRAMS_KEY = 'pm-programs';
+// Query key dari feature pm-periods — diinvalidate juga di sini (bukan cuma dari modul
+// pm-periods sendiri) supaya halaman Periode Detail yang sedang termount ikut ter-refresh
+// begitu equipment Program berubah lewat dialog PM Program. Lihat use-pm-periods.ts.
+const PM_PERIODS_KEY = 'pm-periods';
 
 export function usePmProgramList(params: PmProgramQueryParams) {
   return useQuery({
@@ -50,7 +55,12 @@ export function useUpdatePmProgram() {
   return useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: Partial<PmProgramFormValues> }) =>
       updatePmProgram(id, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PM_PROGRAMS_KEY] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PM_PROGRAMS_KEY] });
+      // Equipment program bisa ikut mengubah PmPeriodExecution (auto-sync) -> halaman
+      // Periode Detail yang sedang dibuka harus ikut refresh, bukan cuma daftar Program.
+      queryClient.invalidateQueries({ queryKey: [PM_PERIODS_KEY] });
+    },
   });
 }
 
@@ -59,5 +69,16 @@ export function useDeletePmProgram() {
   return useMutation({
     mutationFn: (id: string) => deletePmProgram(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [PM_PROGRAMS_KEY] }),
+  });
+}
+
+export function useResyncPmProgramPeriods() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => resyncPmProgramPeriods(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [PM_PROGRAMS_KEY] });
+      queryClient.invalidateQueries({ queryKey: [PM_PERIODS_KEY] });
+    },
   });
 }

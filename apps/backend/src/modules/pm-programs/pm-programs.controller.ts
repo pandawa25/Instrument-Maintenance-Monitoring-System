@@ -60,6 +60,18 @@ export class PmProgramsController {
     return this.service.update(id, dto);
   }
 
+  @Post(':id/resync-periods')
+  @RequirePermission(PermissionModule.PM_PROGRAM, 'edit')
+  @AuditLog('PmProgram')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Sinkronkan ulang equipment di semua Periode yang belum selesai supaya sama dengan equipment Program saat ini (backfill manual)',
+  })
+  resyncPeriods(@Param('id', ParseUuidPipe) id: string) {
+    return this.service.resyncPeriods(id);
+  }
+
   @Delete(':id')
   @RequirePermission(PermissionModule.PM_PROGRAM, 'delete')
   @AuditLog('PmProgram')
