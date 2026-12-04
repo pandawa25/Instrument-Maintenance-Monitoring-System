@@ -35,7 +35,6 @@ export async function deletePmProgram(id: string) {
 
 export interface ResyncPeriodsResult {
   periodsChecked: number;
-  periodsSkippedClosed: number;
   added: number;
   hardDeleted: number;
   cancelled: number;

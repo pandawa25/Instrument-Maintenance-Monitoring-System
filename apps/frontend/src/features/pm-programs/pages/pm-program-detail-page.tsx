@@ -58,7 +58,7 @@ export function PmProgramDetailPage() {
         toast.success('Equipment Periode sudah sinkron, tidak ada yang perlu diubah');
       } else {
         toast.success(
-          `Sinkron selesai — ${result.added} equipment ditambahkan, ${result.hardDeleted} dihapus, ${result.cancelled} ditandai dibatalkan (${result.periodsSkippedClosed} periode selesai dilewati)`,
+          `Sinkron selesai (${result.periodsChecked} periode) — ${result.added} equipment ditambahkan, ${result.hardDeleted} dihapus, ${result.cancelled} ditandai dibatalkan`,
         );
       }
     } catch (err) {

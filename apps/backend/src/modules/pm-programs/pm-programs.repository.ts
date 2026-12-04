@@ -153,8 +153,8 @@ export class PmProgramsRepository {
         }
       }
 
-      // Equipment program berubah -> Periode yang BELUM selesai (lihat syncPeriodEquipment)
-      // ikut disesuaikan supaya "Total Equipment" per Periode tidak basi/ketinggalan.
+      // Equipment program berubah -> SEMUA Periode (lihat syncPeriodEquipment, termasuk yang
+      // sudah Completed) ikut disesuaikan supaya "Total Equipment" per Periode tidak basi.
       // Checklist template untuk execution BARU dibaca dari checklist yang sudah diupdate
       // di atas, sehingga equipment baru ikut dapat checklist terkini program.
       if (equipmentIds) {
@@ -186,28 +186,28 @@ export class PmProgramsRepository {
   }
 
   /**
-   * Opsi A (disetujui): samakan baris PmPeriodExecution tiap Periode yang BELUM selesai
-   * dengan daftar equipment program yang terkini.
-   *
-   * "Belum selesai" = ada minimal 1 execution aktif yang statusnya bukan COMPLETED/CANCELLED,
-   * ATAU periode itu belum punya execution sama sekali. Periode yang SEMUA execution-nya
-   * sudah resolved (Completed/Cancelled) dianggap histori tertutup — TIDAK disentuh sama
-   * sekali, konsisten dengan aturan "periode dengan completed execution tidak bisa dihapus".
+   * Keputusan user (dikonfirmasi eksplisit — lihat percakapan 2026-12-04): SEMUA Periode,
+   * TERMASUK yang statusnya sudah COMPLETED, ikut disinkronkan dengan daftar equipment
+   * program yang terkini. Artinya histori "ditutup kembali" (reopened) kalau program
+   * kedapatan equipment baru setelah Periode itu selesai — Periode yang tadinya mis. 104/104
+   * (100%) bisa berubah jadi 104/156 begitu 52 equipment baru ditambahkan ke program, karena
+   * equipment baru itu juga relevan untuk Periode-Periode yang sudah ada sebelumnya.
    *
    * - Equipment baru di program -> dibuatkan execution PENDING + checklist (snapshot dari
-   *   checklist program TERKINI), di tiap periode yang belum selesai.
-   * - Equipment yang dikeluarkan dari program -> execution-nya di periode yang belum selesai:
+   *   checklist program TERKINI), di SETIAP periode aktif (apa pun statusnya).
+   * - Equipment yang dikeluarkan dari program -> execution-nya di periode mana pun:
    *     - kalau masih benar-benar kosong (status PENDING, belum ada tanggal/hasil/catatan sama
    *       sekali) -> dihapus permanen (tidak ada histori yang hilang).
    *     - kalau sudah ada data (apa pun statusnya, kecuali sudah Completed) -> ditandai
    *       CANCELLED (bukan dihapus) supaya catatan yang sudah terisi tidak hilang.
-   *     - kalau sudah Completed -> dibiarkan apa adanya (pekerjaan itu sudah benar-benar
-   *       selesai dikerjakan, tidak dibatalkan retroaktif hanya karena equipment keluar dari
-   *       cakupan program ke depannya).
+   *     - kalau EXECUTION-nya SENDIRI (per equipment, bukan per periode) sudah Completed ->
+   *       tetap dibiarkan apa adanya — pekerjaan nyata yang sudah selesai dikerjakan vendor
+   *       untuk equipment itu tidak pernah dibatalkan retroaktif, meski equipment-nya sendiri
+   *       sudah tidak ada lagi di program.
    */
   private async syncPeriodEquipment(tx: any, pmProgramId: string, currentEquipmentIds: string[]) {
     const currentSet = new Set(currentEquipmentIds);
-    const summary = { periodsChecked: 0, periodsSkippedClosed: 0, added: 0, hardDeleted: 0, cancelled: 0 };
+    const summary = { periodsChecked: 0, added: 0, hardDeleted: 0, cancelled: 0 };
 
     const checklistTemplate = await tx.pmChecklistItem.findMany({
       where: { pmProgramId, deletedAt: null },
@@ -236,14 +236,6 @@ export class PmProgramsRepository {
 
     for (const period of periods) {
       summary.periodsChecked += 1;
-      const resolvedCount = period.executions.filter(
-        (e: any) => e.status === 'COMPLETED' || e.status === 'CANCELLED',
-      ).length;
-      const isClosed = period.executions.length > 0 && resolvedCount === period.executions.length;
-      if (isClosed) {
-        summary.periodsSkippedClosed += 1;
-        continue; // histori tertutup, jangan disentuh
-      }
 
       const existingEquipmentIds = new Set(period.executions.map((e: any) => e.equipmentId));
 

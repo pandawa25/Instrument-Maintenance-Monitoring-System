@@ -1,9 +1,9 @@
 import { PmProgramsRepository } from './pm-programs.repository';
 
 /**
- * Opsi A (approved): PmProgramsRepository.update() mensinkronkan PmPeriodExecution tiap
- * Periode yang BELUM selesai begitu equipmentIds program diganti. Lihat komentar
- * syncPeriodEquipment() di pm-programs.repository.ts untuk aturan lengkapnya.
+ * Keputusan user (2026-12-04): PmProgramsRepository.update() mensinkronkan PmPeriodExecution
+ * di SEMUA Periode — termasuk yang sudah Completed — begitu equipmentIds program diganti.
+ * Lihat komentar syncPeriodEquipment() di pm-programs.repository.ts untuk aturan lengkapnya.
  */
 function buildRepository(periods: any[], checklistTemplate: any[] = []) {
   const tx = {
@@ -30,7 +30,7 @@ function buildRepository(periods: any[], checklistTemplate: any[] = []) {
 }
 
 describe('PmProgramsRepository.update — sync equipment Periode (Opsi A)', () => {
-  it('periode yang SEMUA execution-nya sudah resolved (Completed/Cancelled) tidak disentuh sama sekali', async () => {
+  it('periode yang SEMUA execution-nya sudah Completed tetap ikut disinkronkan (histori dibuka kembali)', async () => {
     const periods = [
       {
         id: 'period-closed',
@@ -41,11 +41,15 @@ describe('PmProgramsRepository.update — sync equipment Periode (Opsi A)', () =
     ];
     const { repository, tx } = buildRepository(periods);
 
-    await repository.update('program-1', { equipmentIds: ['eq-new'] } as any);
+    await repository.update('program-1', { equipmentIds: ['eq-old', 'eq-new'] } as any);
 
-    expect(tx.pmPeriodExecution.createMany).not.toHaveBeenCalled();
+    // eq-old sudah Completed -> dibiarkan (tidak ikut deleteMany/updateMany).
     expect(tx.pmPeriodExecution.deleteMany).not.toHaveBeenCalled();
     expect(tx.pmPeriodExecution.updateMany).not.toHaveBeenCalled();
+    // eq-new baru -> tetap dapat execution PENDING walau periode-nya sudah 100% Completed.
+    expect(tx.pmPeriodExecution.createMany).toHaveBeenCalledTimes(1);
+    expect(tx.pmPeriodExecution.createMany.mock.calls[0][0].data).toHaveLength(1);
+    expect(tx.pmPeriodExecution.createMany.mock.calls[0][0].data[0].equipmentId).toBe('eq-new');
   });
 
   it('equipment baru di program -> dibuatkan execution PENDING + checklist di periode yang belum selesai', async () => {
@@ -104,8 +108,6 @@ describe('PmProgramsRepository.update — sync equipment Periode (Opsi A)', () =
     const periods = [
       {
         id: 'period-open',
-        // Ada execution lain yg belum resolved supaya period ini dianggap "belum selesai"
-        // (bukan skip total seperti test closed-period di atas).
         executions: [
           { id: 'ex-done', equipmentId: 'eq-removed', status: 'COMPLETED', executionDate: '2026-01-01', result: 'OK', findings: null, actionTaken: null },
           { id: 'ex-pending', equipmentId: 'eq-kept', status: 'PENDING', executionDate: null, result: null, findings: null, actionTaken: null },
