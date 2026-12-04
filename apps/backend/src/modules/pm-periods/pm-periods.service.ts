@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PmPeriodsRepository } from './pm-periods.repository';
 import { CreatePmPeriodDto } from './dto/create-pm-period.dto';
 import { UpdatePmPeriodDto } from './dto/update-pm-period.dto';
@@ -110,7 +110,14 @@ export class PmPeriodsService {
       sortOrder: item.sortOrder,
     }));
 
-    const equipmentIds = program.equipment.map((e: any) => e.id);
+    // FULL (default, perilaku lama): equipment Periode SELALU = equipment Program saat ini,
+    // dto.equipmentIds (kalau terlanjur dikirim) diabaikan sama sekali.
+    // PER_PERIOD: equipment Program adalah pool master — Periode ini WAJIB kirim subset-nya
+    // sendiri, divalidasi harus bagian dari pool (lihat resolvePerPeriodEquipmentIds).
+    const equipmentIds =
+      program.equipmentScopeMode === 'PER_PERIOD'
+        ? this.resolvePerPeriodEquipmentIds(program, dto.equipmentIds)
+        : program.equipment.map((e: any) => e.id);
 
     const created = await this.repository.createWithExecutions(
       pmProgramId,
@@ -122,6 +129,27 @@ export class PmPeriodsService {
     );
 
     return this.findOne(created!.id);
+  }
+
+  // Validasi khusus mode PER_PERIOD: equipmentIds wajib dikirim & setiap ID-nya harus
+  // benar-benar bagian dari pool equipment Program (pm_program_equipment) — Periode PER_PERIOD
+  // tidak boleh mencakup equipment di luar pool, supaya scope tetap konsisten dengan Program.
+  private resolvePerPeriodEquipmentIds(program: any, equipmentIds: string[] | undefined): string[] {
+    if (!equipmentIds || equipmentIds.length === 0) {
+      throw new BadRequestException(
+        'Program ini bermode equipmentScopeMode=PER_PERIOD — equipmentIds wajib diisi saat membuat Periode',
+      );
+    }
+
+    const poolIds = new Set(program.equipment.map((e: any) => e.id));
+    const invalidIds = equipmentIds.filter((id) => !poolIds.has(id));
+    if (invalidIds.length) {
+      throw new BadRequestException(
+        `Equipment berikut bukan bagian dari pool Program ini: ${invalidIds.join(', ')}`,
+      );
+    }
+
+    return equipmentIds;
   }
 
   async getNextPeriodNumber(pmProgramId: string) {

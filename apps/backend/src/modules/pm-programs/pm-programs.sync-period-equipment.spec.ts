@@ -8,6 +8,9 @@ import { PmProgramsRepository } from './pm-programs.repository';
 function buildRepository(periods: any[], checklistTemplate: any[] = []) {
   const tx = {
     pmProgram: {
+      // equipmentScopeMode 'FULL' (default) -> syncPeriodEquipment tetap jalan seperti biasa
+      // untuk semua test existing di file ini (lihat juga spec khusus mode PER_PERIOD di bawah).
+      findUnique: jest.fn().mockResolvedValue({ equipmentScopeMode: 'FULL' }),
       update: jest.fn().mockResolvedValue({}),
       findFirst: jest.fn().mockResolvedValue({ id: 'program-1' }),
     },
@@ -127,6 +130,29 @@ describe('PmProgramsRepository.update — sync equipment Periode (Opsi A)', () =
     const { repository, tx } = buildRepository([]);
 
     await repository.update('program-1', { name: 'Ganti nama saja' } as any);
+
+    expect(tx.pmPeriod.findMany).not.toHaveBeenCalled();
+  });
+
+  // equipmentScopeMode=PER_PERIOD ditambahkan 4 Des 2026 — equipment Program jadi pool
+  // master untuk mode ini, jadi auto-sync HARUS tetap mati meski equipmentIds dikirim.
+  it('mode PER_PERIOD: auto-sync TIDAK dijalankan meski equipmentIds dikirim', async () => {
+    const { repository, tx } = buildRepository([{ id: 'period-1', executions: [] }]);
+    tx.pmProgram.findUnique.mockResolvedValue({ equipmentScopeMode: 'PER_PERIOD' });
+
+    await repository.update('program-1', { equipmentIds: ['eq-1', 'eq-2'] } as any);
+
+    expect(tx.pmProgramEquipment.deleteMany).toHaveBeenCalled(); // pool master tetap diganti
+    expect(tx.pmProgramEquipment.createMany).toHaveBeenCalled();
+    expect(tx.pmPeriod.findMany).not.toHaveBeenCalled(); // tapi Periode TIDAK ikut disentuh
+  });
+
+  it('equipmentScopeMode dikirim eksplisit di dto (bukan dari current) dipakai untuk keputusan sync', async () => {
+    const { repository, tx } = buildRepository([{ id: 'period-1', executions: [] }]);
+    // current di DB masih FULL, tapi dto ini SEDANG mengubah ke PER_PERIOD -> sync harus ikut dimatikan.
+    tx.pmProgram.findUnique.mockResolvedValue({ equipmentScopeMode: 'FULL' });
+
+    await repository.update('program-1', { equipmentScopeMode: 'PER_PERIOD', equipmentIds: ['eq-1'] } as any);
 
     expect(tx.pmPeriod.findMany).not.toHaveBeenCalled();
   });

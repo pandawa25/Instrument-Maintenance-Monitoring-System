@@ -27,6 +27,7 @@ export class PmProgramsService {
       startDate: row.startDate,
       status: row.status,
       remarks: row.remarks,
+      equipmentScopeMode: row.equipmentScopeMode,
       totalEquipment: row._count?.equipment ?? undefined,
       totalPeriod: row._count?.periods ?? undefined,
       createdAt: row.createdAt,
@@ -44,6 +45,7 @@ export class PmProgramsService {
       startDate: row.startDate,
       status: row.status,
       remarks: row.remarks,
+      equipmentScopeMode: row.equipmentScopeMode,
       totalPeriod: row._count?.periods ?? 0,
       equipment: row.equipment.map((e: any) => ({
         id: e.equipment.id,
@@ -119,10 +121,36 @@ export class PmProgramsService {
   }
 
   async update(id: string, dto: UpdatePmProgramDto) {
-    await this.findOne(id); // memastikan ada & belum dihapus
+    const existing = await this.findOne(id); // memastikan ada & belum dihapus
+
+    // equipmentScopeMode dikunci begitu Program punya Periode — ubah mode di tengah jalan
+    // bikin histori ambigu (Periode lama equipment-nya dari pool FULL, yang baru dari pilihan
+    // manual PER_PERIOD, atau sebaliknya). Program tanpa Periode masih bebas ganti mode.
+    if (
+      dto.equipmentScopeMode !== undefined &&
+      dto.equipmentScopeMode !== existing.equipmentScopeMode &&
+      existing.totalPeriod > 0
+    ) {
+      throw new ConflictException(
+        'Mode equipment (equipmentScopeMode) tidak bisa diubah lagi karena Program ini sudah memiliki Periode',
+      );
+    }
+
     await this.validateReferences(dto);
     const updated = await this.repository.update(id, dto);
     return this.toDetail(updated);
+  }
+
+  /**
+   * Cakupan tahunan untuk Program mode PER_PERIOD — equipment distinct di pool Program
+   * yang punya execution COMPLETED di Periode manapun (plannedDate) pada tahun tsb,
+   * dibanding total pool. Untuk Program FULL angka ini kurang bermakna (equipment selalu
+   * sama tiap Periode) tapi tetap dihitung dengan cara yang sama — tidak ada percabangan
+   * khusus mode di sini supaya logikanya tetap satu & sederhana.
+   */
+  async getCoverage(id: string, year: number) {
+    await this.findOne(id);
+    return this.repository.getCoverage(id, year);
   }
 
   /**

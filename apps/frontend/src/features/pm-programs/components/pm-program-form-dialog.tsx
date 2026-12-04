@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,9 +9,9 @@ import { Select } from '@/components/ui/select';
 import { LoadingState } from '@/components/shared/loading-state';
 import { useVendorsLookup } from '@/features/vendors/hooks/use-vendors';
 import { usePmActivityTypesLookup } from '@/features/pm-activity-types/hooks/use-pm-activity-types';
-import { useAreasLookup, useInstrumentNames } from '@/features/equipment/hooks/use-equipment-lookups';
 import { useCreatePmProgram, usePmProgramDetail, useUpdatePmProgram } from '../hooks/use-pm-programs';
 import { useEquipmentOptions } from '../hooks/use-equipment-options';
+import { EquipmentPickerList } from './equipment-picker-list';
 import type { PmProgramFormValues } from '../types/pm-program.types';
 import { getErrorMessage } from '@/lib/axios';
 
@@ -23,6 +23,7 @@ const EMPTY_FORM: PmProgramFormValues = {
   startDate: '',
   status: 'ACTIVE',
   remarks: '',
+  equipmentScopeMode: 'FULL',
   equipmentIds: [],
   checklistItems: [],
 };
@@ -35,9 +36,6 @@ interface Props {
 
 export function PmProgramFormDialog({ open, onOpenChange, programId }: Props) {
   const [form, setForm] = useState<PmProgramFormValues>(EMPTY_FORM);
-  const [equipmentSearch, setEquipmentSearch] = useState('');
-  const [areaFilter, setAreaFilter] = useState('');
-  const [instrumentNameFilter, setInstrumentNameFilter] = useState('');
   const [bulkActivityTypeIds, setBulkActivityTypeIds] = useState<string[]>([]);
 
   const isEdit = Boolean(programId);
@@ -47,11 +45,12 @@ export function PmProgramFormDialog({ open, onOpenChange, programId }: Props) {
   const { data: vendors } = useVendorsLookup();
   const { data: activityTypes } = usePmActivityTypesLookup();
   const { data: equipmentOptions } = useEquipmentOptions();
-  const { data: areas } = useAreasLookup();
-  const { data: instrumentNames } = useInstrumentNames();
   const { data: program, isLoading: isLoadingDetail } = usePmProgramDetail(isEdit ? programId! : undefined);
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
+  // Mode equipment dikunci begitu Program sudah punya Periode (lihat PmProgramsService.update()
+  // — backend menolak perubahan equipmentScopeMode di kondisi yang sama).
+  const isScopeModeLocked = isEdit && (program?.totalPeriod ?? 0) > 0;
 
   useEffect(() => {
     if (open && (!isEdit || program)) {
@@ -65,6 +64,7 @@ export function PmProgramFormDialog({ open, onOpenChange, programId }: Props) {
               startDate: program.startDate.slice(0, 10),
               status: program.status,
               remarks: program.remarks ?? '',
+              equipmentScopeMode: program.equipmentScopeMode,
               equipmentIds: program.equipment.map((e) => e.id),
               checklistItems: program.checklistItems.map((c) => ({
                 activityTypeId: c.activityType.id,
@@ -74,47 +74,9 @@ export function PmProgramFormDialog({ open, onOpenChange, programId }: Props) {
             }
           : EMPTY_FORM,
       );
-      setEquipmentSearch('');
-      setAreaFilter('');
-      setInstrumentNameFilter('');
       setBulkActivityTypeIds([]);
     }
   }, [open, program, isEdit]);
-
-  const filteredEquipment = useMemo(() => {
-    if (!equipmentOptions) return [];
-    const q = equipmentSearch.trim().toLowerCase();
-    return equipmentOptions.filter((eq) => {
-      if (areaFilter && eq.areaId !== areaFilter) return false;
-      if (instrumentNameFilter && eq.instrumentName.id !== instrumentNameFilter) return false;
-      if (q && !eq.tagNumber.toLowerCase().includes(q) && !eq.service.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [equipmentOptions, equipmentSearch, areaFilter, instrumentNameFilter]);
-
-  function toggleEquipment(id: string) {
-    setForm((f) => ({
-      ...f,
-      equipmentIds: f.equipmentIds.includes(id) ? f.equipmentIds.filter((x) => x !== id) : [...f.equipmentIds, id],
-    }));
-  }
-
-  // Pilih/batalkan semua equipment hasil filter saat ini sekaligus — supaya centang per
-  // Area/Instrument Type tidak perlu klik satu-satu untuk ratusan equipment.
-  function selectAllFiltered() {
-    setForm((f) => {
-      const filteredIds = filteredEquipment.map((eq) => eq.id);
-      const merged = new Set([...f.equipmentIds, ...filteredIds]);
-      return { ...f, equipmentIds: Array.from(merged) };
-    });
-  }
-
-  function clearAllFiltered() {
-    setForm((f) => {
-      const filteredIds = new Set(filteredEquipment.map((eq) => eq.id));
-      return { ...f, equipmentIds: f.equipmentIds.filter((id) => !filteredIds.has(id)) };
-    });
-  }
 
   function addChecklistItem() {
     setForm((f) => ({
@@ -273,75 +235,33 @@ export function PmProgramFormDialog({ open, onOpenChange, programId }: Props) {
           </div>
 
           <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <Label>Equipment yang Dicakup ({form.equipmentIds.length} dipilih)</Label>
-              <div className="flex flex-wrap items-center gap-2">
-                <Select
-                  value={areaFilter}
-                  onChange={(e) => setAreaFilter(e.target.value)}
-                  className="w-36"
-                  aria-label="Filter Area"
-                >
-                  <option value="">Semua Area</option>
-                  {areas?.map((area) => (
-                    <option key={area.id} value={area.id}>
-                      {area.areaCode}
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  value={instrumentNameFilter}
-                  onChange={(e) => setInstrumentNameFilter(e.target.value)}
-                  className="w-44"
-                  aria-label="Filter Instrument Type"
-                >
-                  <option value="">Semua Instrument Type</option>
-                  {instrumentNames?.map((instr) => (
-                    <option key={instr.id} value={instr.id}>
-                      {instr.name}
-                    </option>
-                  ))}
-                </Select>
-                <Input
-                  value={equipmentSearch}
-                  onChange={(e) => setEquipmentSearch(e.target.value)}
-                  placeholder="Cari tag number / service..."
-                  className="w-56"
-                />
-              </div>
-            </div>
-            <div className="mb-2 flex items-center justify-between text-xs text-text-muted">
-              <span>{filteredEquipment.length} equipment cocok filter ini</span>
-              <div className="flex gap-2">
-                <Button type="button" variant="ghost" size="sm" onClick={selectAllFiltered} disabled={filteredEquipment.length === 0}>
-                  Pilih Semua (hasil filter)
-                </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={clearAllFiltered} disabled={filteredEquipment.length === 0}>
-                  Batalkan Semua (hasil filter)
-                </Button>
-              </div>
-            </div>
-            <div className="max-h-48 overflow-y-auto rounded-md border border-border">
-              {filteredEquipment.length === 0 && (
-                <p className="p-3 text-sm text-text-muted">Tidak ada equipment yang cocok.</p>
-              )}
-              {filteredEquipment.map((eq) => (
-                <label
-                  key={eq.id}
-                  className="flex cursor-pointer items-center gap-2 border-b border-border px-3 py-2 text-sm last:border-0 hover:bg-surface-2/60"
-                >
-                  <input
-                    type="checkbox"
-                    checked={form.equipmentIds.includes(eq.id)}
-                    onChange={() => toggleEquipment(eq.id)}
-                    className="h-4 w-4 rounded border-border"
-                  />
-                  <span className="font-mono text-xs text-text">{eq.tagNumber}</span>
-                  <span className="text-text-muted">— {eq.service}</span>
-                </label>
-              ))}
-            </div>
+            <Label htmlFor="equipmentScopeMode">Mode Equipment</Label>
+            <Select
+              id="equipmentScopeMode"
+              value={form.equipmentScopeMode}
+              onChange={(e) =>
+                setForm({ ...form, equipmentScopeMode: e.target.value as PmProgramFormValues['equipmentScopeMode'] })
+              }
+              disabled={isScopeModeLocked}
+            >
+              <option value="FULL">Equipment sama untuk semua Periode</option>
+              <option value="PER_PERIOD">Equipment beda tiap Periode (rotasi tahunan)</option>
+            </Select>
+            <p className="mt-1 text-xs text-text-muted">
+              {isScopeModeLocked
+                ? 'Tidak bisa diubah lagi karena Program ini sudah memiliki Periode.'
+                : form.equipmentScopeMode === 'PER_PERIOD'
+                  ? 'Daftar equipment di bawah jadi "pool" master — equipment aktual tiap Periode dipilih terpisah saat Periode dibuat.'
+                  : 'Daftar equipment di bawah otomatis dipakai sama untuk semua Periode, dan ikut disinkronkan kalau diubah di sini.'}
+            </p>
           </div>
+
+          <EquipmentPickerList
+            label={form.equipmentScopeMode === 'PER_PERIOD' ? 'Pool Equipment (Master)' : 'Equipment yang Dicakup'}
+            equipmentOptions={equipmentOptions}
+            selectedIds={form.equipmentIds}
+            onChange={(ids) => setForm((f) => ({ ...f, equipmentIds: ids }))}
+          />
 
           <div>
             <div className="mb-2 flex items-center justify-between">

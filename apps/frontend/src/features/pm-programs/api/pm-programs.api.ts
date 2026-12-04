@@ -1,6 +1,7 @@
 import { api } from '@/lib/axios';
 import type { PaginatedResult } from '@/lib/types';
 import type {
+  PmProgramCoverage,
   PmProgramDetail,
   PmProgramFormValues,
   PmProgramListItem,
@@ -42,5 +43,10 @@ export interface ResyncPeriodsResult {
 
 export async function resyncPmProgramPeriods(id: string) {
   const { data } = await api.post<{ data: ResyncPeriodsResult }>(`/pm-programs/${id}/resync-periods`);
+  return data.data;
+}
+
+export async function fetchPmProgramCoverage(id: string, year: number) {
+  const { data } = await api.get<{ data: PmProgramCoverage }>(`/pm-programs/${id}/coverage`, { params: { year } });
   return data.data;
 }

@@ -65,6 +65,62 @@ describe('PmPeriodsService.createPeriod', () => {
   });
 });
 
+// equipmentScopeMode=PER_PERIOD ditambahkan 4 Des 2026 — lihat migration
+// 20261204100000_pm_program_equipment_scope_mode & catatan desain di pm-periods.service.ts.
+describe('PmPeriodsService.createPeriod — equipmentScopeMode PER_PERIOD', () => {
+  it('FULL (default): equipmentIds dto diabaikan, selalu pakai equipment Program', async () => {
+    const { service, repository, programsService } = build();
+    programsService.findOne.mockResolvedValue({
+      equipmentScopeMode: 'FULL',
+      checklistItems: [],
+      equipment: [{ id: 'eq-1' }, { id: 'eq-2' }],
+    });
+
+    await service.createPeriod(PROGRAM_ID, { plannedDate: '2026-11-01', equipmentIds: ['eq-99'] });
+
+    expect(repository.createWithExecutions.mock.calls[0][4]).toEqual(['eq-1', 'eq-2']);
+  });
+
+  it('PER_PERIOD: equipmentIds dto dipakai kalau valid (subset pool)', async () => {
+    const { service, repository, programsService } = build();
+    programsService.findOne.mockResolvedValue({
+      equipmentScopeMode: 'PER_PERIOD',
+      checklistItems: [],
+      equipment: [{ id: 'eq-1' }, { id: 'eq-2' }, { id: 'eq-3' }],
+    });
+
+    await service.createPeriod(PROGRAM_ID, { plannedDate: '2026-11-01', equipmentIds: ['eq-1', 'eq-3'] });
+
+    expect(repository.createWithExecutions.mock.calls[0][4]).toEqual(['eq-1', 'eq-3']);
+  });
+
+  it('PER_PERIOD: equipmentIds kosong/tidak dikirim -> 400', async () => {
+    const { service, programsService } = build();
+    programsService.findOne.mockResolvedValue({
+      equipmentScopeMode: 'PER_PERIOD',
+      checklistItems: [],
+      equipment: [{ id: 'eq-1' }],
+    });
+
+    await expect(service.createPeriod(PROGRAM_ID, { plannedDate: '2026-11-01' })).rejects.toThrow(
+      /equipmentIds wajib diisi/,
+    );
+  });
+
+  it('PER_PERIOD: equipmentIds di luar pool Program -> 400', async () => {
+    const { service, programsService } = build();
+    programsService.findOne.mockResolvedValue({
+      equipmentScopeMode: 'PER_PERIOD',
+      checklistItems: [],
+      equipment: [{ id: 'eq-1' }],
+    });
+
+    await expect(
+      service.createPeriod(PROGRAM_ID, { plannedDate: '2026-11-01', equipmentIds: ['eq-1', 'eq-OUTSIDE'] }),
+    ).rejects.toThrow(/bukan bagian dari pool/);
+  });
+});
+
 describe('PmPeriodsService.update', () => {
   it('mengubah nomor periode ke nomor yang bebas', async () => {
     const { service, repository } = build();

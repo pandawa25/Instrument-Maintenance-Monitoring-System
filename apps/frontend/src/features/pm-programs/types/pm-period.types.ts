@@ -66,6 +66,8 @@ export interface CreatePmPeriodPayload {
   periodNumber?: number;
   plannedDate: string;
   remarks?: string;
+  /** Wajib untuk Program mode PER_PERIOD — subset equipment dari pool Program khusus Periode ini. */
+  equipmentIds?: string[];
 }
 
 export interface UpdatePmPeriodExecutionPayload {

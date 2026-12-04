@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCreatePmPeriod, useNextPmPeriodNumber, useUpdatePmPeriod } from '../hooks/use-pm-periods';
+import { usePmProgramDetail } from '../hooks/use-pm-programs';
+import { useEquipmentOptions } from '../hooks/use-equipment-options';
+import { EquipmentPickerList } from './equipment-picker-list';
 import type { PmPeriodListItem } from '../types/pm-period.types';
 import { getErrorMessage } from '@/lib/axios';
 
@@ -26,11 +29,24 @@ export function PmPeriodFormDialog({ open, onOpenChange, programId, period, sugg
   const [periodNumber, setPeriodNumber] = useState('');
   const [plannedDate, setPlannedDate] = useState(suggestedDate);
   const [remarks, setRemarks] = useState('');
+  const [periodEquipmentIds, setPeriodEquipmentIds] = useState<string[]>([]);
 
   const createMutation = useCreatePmPeriod(programId);
   const updateMutation = useUpdatePmPeriod();
   const { data: nextNumber } = useNextPmPeriodNumber(programId, open && !isEdit);
+  const { data: program } = usePmProgramDetail(open ? programId : undefined);
+  const { data: allEquipmentOptions } = useEquipmentOptions();
   const isPending = createMutation.isPending || updateMutation.isPending;
+  const isPerPeriod = program?.equipmentScopeMode === 'PER_PERIOD';
+
+  // Equipment picker untuk Periode PER_PERIOD hanya boleh memilih dari pool Program —
+  // dipersempit di sini supaya user tidak bisa salah pilih equipment di luar pool
+  // (backend tetap validasi ulang, ini cuma supaya UX-nya tidak membingungkan).
+  const poolEquipmentOptions = useMemo(() => {
+    if (!isPerPeriod || !program || !allEquipmentOptions) return undefined;
+    const poolIds = new Set(program.equipment.map((e) => e.id));
+    return allEquipmentOptions.filter((eq) => poolIds.has(eq.id));
+  }, [isPerPeriod, program, allEquipmentOptions]);
 
   useEffect(() => {
     if (!open) return;
@@ -41,6 +57,7 @@ export function PmPeriodFormDialog({ open, onOpenChange, programId, period, sugg
     } else {
       setPlannedDate(suggestedDate);
       setRemarks('');
+      setPeriodEquipmentIds([]);
     }
   }, [open, period, suggestedDate]);
 
@@ -56,6 +73,12 @@ export function PmPeriodFormDialog({ open, onOpenChange, programId, period, sugg
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!isNumberValid) return;
+    // Equipment per Periode hanya diisi saat MEMBUAT Periode baru untuk Program PER_PERIOD —
+    // mengubah equipment Periode yang sudah ada belum didukung (di luar scope MVP ini).
+    if (!isEdit && isPerPeriod && periodEquipmentIds.length === 0) {
+      toast.error('Pilih minimal 1 equipment untuk Periode ini');
+      return;
+    }
 
     try {
       if (period) {
@@ -65,7 +88,12 @@ export function PmPeriodFormDialog({ open, onOpenChange, programId, period, sugg
         });
         toast.success('Periode berhasil diperbarui');
       } else {
-        await createMutation.mutateAsync({ periodNumber: parsedNumber, plannedDate, remarks: remarks || undefined });
+        await createMutation.mutateAsync({
+          periodNumber: parsedNumber,
+          plannedDate,
+          remarks: remarks || undefined,
+          equipmentIds: isPerPeriod ? periodEquipmentIds : undefined,
+        });
         toast.success('Periode berhasil ditambahkan');
       }
       onOpenChange(false);
@@ -76,15 +104,16 @@ export function PmPeriodFormDialog({ open, onOpenChange, programId, period, sugg
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className={!isEdit && isPerPeriod ? 'max-w-3xl' : undefined}>
         <DialogHeader>
           <DialogTitle>{isEdit ? `Edit Periode ${period?.periodNumber}` : 'Tambah Periode'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           {!isEdit && (
             <p className="text-sm text-text-muted">
-              Baris eksekusi akan dibuat otomatis untuk setiap equipment dan checklist item yang terdaftar pada program ini
-              saat ini.
+              {isPerPeriod
+                ? 'Program ini bermode "Equipment beda tiap Periode" — pilih equipment yang dicakup Periode ini dari pool Program di bawah.'
+                : 'Baris eksekusi akan dibuat otomatis untuk setiap equipment dan checklist item yang terdaftar pada program ini saat ini.'}
             </p>
           )}
           <div>
@@ -120,6 +149,15 @@ export function PmPeriodFormDialog({ open, onOpenChange, programId, period, sugg
             <Label htmlFor="remarks">Remarks</Label>
             <Input id="remarks" value={remarks} onChange={(e) => setRemarks(e.target.value)} maxLength={500} />
           </div>
+
+          {!isEdit && isPerPeriod && (
+            <EquipmentPickerList
+              label="Equipment Periode Ini"
+              equipmentOptions={poolEquipmentOptions}
+              selectedIds={periodEquipmentIds}
+              onChange={setPeriodEquipmentIds}
+            />
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

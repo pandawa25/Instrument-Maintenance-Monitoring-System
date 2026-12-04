@@ -141,6 +141,14 @@ enum PmProgramStatus {
   INACTIVE
 }
 
+// Ditambah 4 Des 2026 untuk PM Program rotasi tahunan (equipment BERBEDA tiap Periode,
+// mis. ~3900 equipment yang disebar 4 Periode/tahun). Lihat migration
+// 20261204100000_pm_program_equipment_scope_mode & PmProgramsRepository.syncPeriodEquipment.
+enum PmEquipmentScopeMode {
+  FULL // default — equipment Program = equipment tiap Periode (auto-sync aktif, perilaku lama)
+  PER_PERIOD // equipment Program jadi pool master; tiap Periode pilih subset sendiri, auto-sync dimatikan
+}
+
 enum PmFrequencyUnit {
   DAY
   WEEK
@@ -402,6 +410,7 @@ model PmProgram {
   startDate       DateTime         @map("start_date") @db.Date
   status          PmProgramStatus  @default(ACTIVE)
   remarks         String?          @db.VarChar(500)
+  equipmentScopeMode PmEquipmentScopeMode @default(FULL) @map("equipment_scope_mode")
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
   deletedAt       DateTime?        @map("deleted_at")

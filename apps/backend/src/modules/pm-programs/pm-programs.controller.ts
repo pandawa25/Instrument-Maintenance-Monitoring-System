@@ -17,6 +17,7 @@ import { PmProgramsService } from './pm-programs.service';
 import { CreatePmProgramDto } from './dto/create-pm-program.dto';
 import { UpdatePmProgramDto } from './dto/update-pm-program.dto';
 import { QueryPmProgramDto } from './dto/query-pm-program.dto';
+import { QueryPmProgramCoverageDto } from './dto/query-pm-program-coverage.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../common/guards/permission.guard';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
@@ -58,6 +59,17 @@ export class PmProgramsController {
   @ApiOperation({ summary: 'Update PM Program — equipment & checklist item di-replace seluruhnya' })
   update(@Param('id', ParseUuidPipe) id: string, @Body() dto: UpdatePmProgramDto) {
     return this.service.update(id, dto);
+  }
+
+  @Get(':id/coverage')
+  @RequirePermission(PermissionModule.PM_PROGRAM, 'view')
+  @ApiOperation({
+    summary:
+      'Cakupan tahunan Program (khusus mode PER_PERIOD) — equipment distinct di pool Program yang sudah ' +
+      'Completed pada tahun tsb, dibanding total pool',
+  })
+  getCoverage(@Param('id', ParseUuidPipe) id: string, @Query() query: QueryPmProgramCoverageDto) {
+    return this.service.getCoverage(id, query.year);
   }
 
   @Post(':id/resync-periods')

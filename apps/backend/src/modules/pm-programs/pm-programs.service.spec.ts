@@ -107,6 +107,50 @@ describe('PmProgramsService.update', () => {
   });
 });
 
+// equipmentScopeMode dikunci begitu Program punya Periode — ditambahkan 4 Des 2026,
+// lihat migration 20261204100000_pm_program_equipment_scope_mode.
+describe('PmProgramsService.update — kunci equipmentScopeMode', () => {
+  it('menolak (ConflictException) ganti mode kalau Program sudah punya Periode', async () => {
+    const { service, repository } = buildService({});
+    repository.findById.mockResolvedValue({
+      ...DETAIL_ROW,
+      equipmentScopeMode: 'FULL',
+      _count: { periods: 3 },
+    });
+
+    await expect(service.update('pm-1', { equipmentScopeMode: 'PER_PERIOD' } as any)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it('boleh ganti mode kalau Program belum punya Periode', async () => {
+    const { service, repository } = buildService({});
+    repository.findById.mockResolvedValue({
+      ...DETAIL_ROW,
+      equipmentScopeMode: 'FULL',
+      _count: { periods: 0 },
+    });
+
+    await service.update('pm-1', { equipmentScopeMode: 'PER_PERIOD' } as any);
+
+    expect(repository.update).toHaveBeenCalled();
+  });
+
+  it('boleh update field lain tanpa menyentuh equipmentScopeMode meski Program sudah punya Periode', async () => {
+    const { service, repository } = buildService({});
+    repository.findById.mockResolvedValue({
+      ...DETAIL_ROW,
+      equipmentScopeMode: 'FULL',
+      _count: { periods: 3 },
+    });
+
+    await service.update('pm-1', { remarks: 'update biasa' } as any);
+
+    expect(repository.update).toHaveBeenCalled();
+  });
+});
+
 describe('PmProgramsService.remove', () => {
   it('menghapus (soft delete) kalau belum ada periode', async () => {
     const { service, repository } = buildService({ periodCount: 0 });

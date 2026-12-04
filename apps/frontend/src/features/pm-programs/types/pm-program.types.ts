@@ -1,5 +1,8 @@
 export type PmFrequencyUnit = 'DAY' | 'WEEK' | 'MONTH' | 'YEAR';
 export type PmProgramStatus = 'ACTIVE' | 'INACTIVE';
+// FULL = equipment Program sama untuk semua Periode (perilaku lama, default).
+// PER_PERIOD = equipment Program jadi pool master; tiap Periode pilih subset sendiri.
+export type PmEquipmentScopeMode = 'FULL' | 'PER_PERIOD';
 
 export interface PmProgramVendorRef {
   id: string;
@@ -42,6 +45,7 @@ export interface PmProgramListItem {
   startDate: string;
   status: PmProgramStatus;
   remarks: string | null;
+  equipmentScopeMode: PmEquipmentScopeMode;
   totalEquipment: number;
   totalPeriod: number;
   createdAt: string;
@@ -57,6 +61,7 @@ export interface PmProgramDetail {
   startDate: string;
   status: PmProgramStatus;
   remarks: string | null;
+  equipmentScopeMode: PmEquipmentScopeMode;
   totalPeriod: number;
   equipment: PmProgramEquipmentRef[];
   checklistItems: PmProgramChecklistItem[];
@@ -78,8 +83,16 @@ export interface PmProgramFormValues {
   startDate: string;
   status: PmProgramStatus;
   remarks?: string;
+  equipmentScopeMode: PmEquipmentScopeMode;
   equipmentIds: string[];
   checklistItems: PmChecklistItemFormValue[];
+}
+
+export interface PmProgramCoverage {
+  year: number;
+  totalPool: number;
+  completed: number;
+  percentage: number;
 }
 
 export interface PmProgramQueryParams {

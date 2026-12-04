@@ -3,6 +3,7 @@ import {
   createPmProgram,
   deletePmProgram,
   fetchPmProgramById,
+  fetchPmProgramCoverage,
   fetchPmPrograms,
   resyncPmProgramPeriods,
   updatePmProgram,
@@ -69,6 +70,16 @@ export function useDeletePmProgram() {
   return useMutation({
     mutationFn: (id: string) => deletePmProgram(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [PM_PROGRAMS_KEY] }),
+  });
+}
+
+// enabled dikontrol caller — hanya relevan untuk Program mode PER_PERIOD (lihat
+// pm-program-detail-page.tsx), tapi endpoint-nya sendiri generik untuk mode apapun.
+export function usePmProgramCoverage(id: string | undefined, year: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [PM_PROGRAMS_KEY, 'coverage', id, year],
+    queryFn: () => fetchPmProgramCoverage(id!, year),
+    enabled: Boolean(id) && enabled,
   });
 }
 

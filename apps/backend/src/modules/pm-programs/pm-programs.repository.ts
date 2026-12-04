@@ -127,6 +127,9 @@ export class PmProgramsRepository {
     const { equipmentIds, checklistItems, startDate, ...rest } = dto;
 
     return this.prisma.$transaction(async (tx: any) => {
+      const current = await tx.pmProgram.findUnique({ where: { id }, select: { equipmentScopeMode: true } });
+      const scopeMode = dto.equipmentScopeMode ?? current?.equipmentScopeMode;
+
       await tx.pmProgram.update({
         where: { id },
         data: { ...rest, startDate: startDate ? new Date(startDate) : undefined },
@@ -157,12 +160,51 @@ export class PmProgramsRepository {
       // sudah Completed) ikut disesuaikan supaya "Total Equipment" per Periode tidak basi.
       // Checklist template untuk execution BARU dibaca dari checklist yang sudah diupdate
       // di atas, sehingga equipment baru ikut dapat checklist terkini program.
-      if (equipmentIds) {
+      //
+      // KECUALI mode PER_PERIOD — di sana equipment Program adalah pool master, BUKAN daftar
+      // equipment aktual tiap Periode, jadi auto-sync sengaja TIDAK dijalankan (lihat enum
+      // PmEquipmentScopeMode & migration 20261204100000_pm_program_equipment_scope_mode).
+      if (equipmentIds && scopeMode !== 'PER_PERIOD') {
         await this.syncPeriodEquipment(tx, id, equipmentIds);
       }
 
       return tx.pmProgram.findFirst({ where: { id }, include: DETAIL_INCLUDE });
     }, { timeout: 30_000, maxWait: 10_000 });
+  }
+
+  /**
+   * Cakupan tahunan untuk dashboard Program PER_PERIOD — lihat PmProgramsService.getCoverage().
+   * totalPool = total equipment di pool Program (pm_program_equipment), TANPA peduli tahun
+   * (pool-nya statis, tidak per tahun). completed = equipment DISTINCT yang execution-nya
+   * COMPLETED di Periode manapun program ini dengan plannedDate di tahun yang diminta.
+   */
+  async getCoverage(pmProgramId: string, year: number) {
+    const totalPool = await this.prisma.pmProgramEquipment.count({ where: { pmProgramId } });
+
+    const yearStart = new Date(Date.UTC(year, 0, 1));
+    const yearEnd = new Date(Date.UTC(year + 1, 0, 1));
+
+    const executions = await this.prisma.pmPeriodExecution.findMany({
+      where: {
+        status: 'COMPLETED',
+        deletedAt: null,
+        pmPeriod: {
+          pmProgramId,
+          deletedAt: null,
+          plannedDate: { gte: yearStart, lt: yearEnd },
+        },
+      },
+      select: { equipmentId: true },
+      distinct: ['equipmentId'],
+    });
+
+    const completed = executions.length;
+    return {
+      year,
+      totalPool,
+      completed,
+      percentage: totalPool > 0 ? Math.round((completed / totalPool) * 1000) / 10 : 0,
+    };
   }
 
   /**

@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { PmFrequencyUnit, PmProgramStatus } from '@prisma/client';
+import { PmEquipmentScopeMode, PmFrequencyUnit, PmProgramStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
@@ -52,7 +52,25 @@ export class CreatePmProgramDto {
   @MaxLength(500)
   remarks?: string;
 
-  @ApiProperty({ type: [String], description: 'Daftar UUID Equipment yang dicakup program ini' })
+  @ApiProperty({
+    enum: PmEquipmentScopeMode,
+    default: PmEquipmentScopeMode.FULL,
+    required: false,
+    description:
+      'FULL (default) = equipment Program sama untuk semua Periode (auto-sync aktif, perilaku lama). ' +
+      'PER_PERIOD = equipment Program jadi pool master, tiap Periode pilih subset sendiri saat dibuat. ' +
+      'Tidak bisa diubah lagi setelah Program punya Periode.',
+  })
+  @IsOptional()
+  @IsEnum(PmEquipmentScopeMode)
+  equipmentScopeMode?: PmEquipmentScopeMode;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'Daftar UUID Equipment yang dicakup program ini. Untuk mode PER_PERIOD, ini adalah pool master — ' +
+      'equipment aktual tiap Periode dipilih terpisah saat Periode dibuat.',
+  })
   @IsArray()
   @ArrayMinSize(1)
   @IsUUID('4', { each: true })
