@@ -28,6 +28,8 @@ export class PmProgramsService {
       status: row.status,
       remarks: row.remarks,
       equipmentScopeMode: row.equipmentScopeMode,
+      coverageStartYear: row.coverageStartYear,
+      coverageEndYear: row.coverageEndYear,
       totalEquipment: row._count?.equipment ?? undefined,
       totalPeriod: row._count?.periods ?? undefined,
       createdAt: row.createdAt,
@@ -46,6 +48,8 @@ export class PmProgramsService {
       status: row.status,
       remarks: row.remarks,
       equipmentScopeMode: row.equipmentScopeMode,
+      coverageStartYear: row.coverageStartYear,
+      coverageEndYear: row.coverageEndYear,
       totalPeriod: row._count?.periods ?? 0,
       equipment: row.equipment.map((e: any) => ({
         id: e.equipment.id,
@@ -114,8 +118,33 @@ export class PmProgramsService {
     }
   }
 
+  /**
+   * Mode PER_PERIOD wajib punya rentang tahun cakupan (ditentukan user saat create,
+   * misal 2024-2028 sesuai durasi kontrak) — dipakai buat membatasi dropdown tahun di
+   * dashboard Cakupan Tahunan. class-validator (ValidateIf) sudah memastikan kedua field
+   * terisi & dalam rentang 2000-2100 saat mode PER_PERIOD; di sini tinggal cek urutannya.
+   */
+  private validateCoverageYears(
+    scopeMode: string | undefined,
+    coverageStartYear: number | null | undefined,
+    coverageEndYear: number | null | undefined,
+  ) {
+    if (scopeMode !== 'PER_PERIOD') {
+      return;
+    }
+    if (coverageStartYear == null || coverageEndYear == null) {
+      throw new BadRequestException(
+        'coverageStartYear dan coverageEndYear wajib diisi untuk mode equipmentScopeMode=PER_PERIOD',
+      );
+    }
+    if (coverageEndYear < coverageStartYear) {
+      throw new BadRequestException('coverageEndYear harus lebih besar atau sama dengan coverageStartYear');
+    }
+  }
+
   async create(dto: CreatePmProgramDto) {
     await this.validateReferences(dto);
+    this.validateCoverageYears(dto.equipmentScopeMode, dto.coverageStartYear, dto.coverageEndYear);
     const created = await this.repository.create(dto);
     return this.toDetail(created);
   }
@@ -137,6 +166,10 @@ export class PmProgramsService {
     }
 
     await this.validateReferences(dto);
+    const effectiveScopeMode = dto.equipmentScopeMode ?? existing.equipmentScopeMode;
+    const effectiveStartYear = dto.coverageStartYear !== undefined ? dto.coverageStartYear : existing.coverageStartYear;
+    const effectiveEndYear = dto.coverageEndYear !== undefined ? dto.coverageEndYear : existing.coverageEndYear;
+    this.validateCoverageYears(effectiveScopeMode, effectiveStartYear, effectiveEndYear);
     const updated = await this.repository.update(id, dto);
     return this.toDetail(updated);
   }

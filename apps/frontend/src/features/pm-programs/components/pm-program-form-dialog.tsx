@@ -24,6 +24,8 @@ const EMPTY_FORM: PmProgramFormValues = {
   status: 'ACTIVE',
   remarks: '',
   equipmentScopeMode: 'FULL',
+  coverageStartYear: undefined,
+  coverageEndYear: undefined,
   equipmentIds: [],
   checklistItems: [],
 };
@@ -65,6 +67,8 @@ export function PmProgramFormDialog({ open, onOpenChange, programId }: Props) {
               status: program.status,
               remarks: program.remarks ?? '',
               equipmentScopeMode: program.equipmentScopeMode,
+              coverageStartYear: program.coverageStartYear ?? undefined,
+              coverageEndYear: program.coverageEndYear ?? undefined,
               equipmentIds: program.equipment.map((e) => e.id),
               checklistItems: program.checklistItems.map((c) => ({
                 activityTypeId: c.activityType.id,
@@ -122,10 +126,23 @@ export function PmProgramFormDialog({ open, onOpenChange, programId }: Props) {
       return;
     }
 
+    if (form.equipmentScopeMode === 'PER_PERIOD') {
+      if (!form.coverageStartYear || !form.coverageEndYear) {
+        toast.error('Tahun Mulai Cakupan dan Tahun Selesai Cakupan wajib diisi untuk mode PER_PERIOD');
+        return;
+      }
+      if (form.coverageEndYear < form.coverageStartYear) {
+        toast.error('Tahun Selesai Cakupan harus >= Tahun Mulai Cakupan');
+        return;
+      }
+    }
+
     try {
       const payload: PmProgramFormValues = {
         ...form,
         remarks: form.remarks || undefined,
+        coverageStartYear: form.equipmentScopeMode === 'PER_PERIOD' ? form.coverageStartYear : undefined,
+        coverageEndYear: form.equipmentScopeMode === 'PER_PERIOD' ? form.coverageEndYear : undefined,
         checklistItems: form.checklistItems
           .filter((item) => item.activityTypeId)
           .map((item, index) => ({ ...item, sortOrder: index })),
@@ -255,6 +272,45 @@ export function PmProgramFormDialog({ open, onOpenChange, programId }: Props) {
                   : 'Daftar equipment di bawah otomatis dipakai sama untuk semua Periode, dan ikut disinkronkan kalau diubah di sini.'}
             </p>
           </div>
+
+          {form.equipmentScopeMode === 'PER_PERIOD' && (
+            <div className="grid grid-cols-2 gap-4 rounded-md border border-dashed border-border p-3">
+              <div>
+                <Label htmlFor="coverageStartYear">Tahun Mulai Cakupan</Label>
+                <Input
+                  id="coverageStartYear"
+                  type="number"
+                  min={2000}
+                  max={2100}
+                  value={form.coverageStartYear ?? ''}
+                  onChange={(e) =>
+                    setForm({ ...form, coverageStartYear: e.target.value ? Number(e.target.value) : undefined })
+                  }
+                  placeholder="2024"
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="coverageEndYear">Tahun Selesai Cakupan</Label>
+                <Input
+                  id="coverageEndYear"
+                  type="number"
+                  min={2000}
+                  max={2100}
+                  value={form.coverageEndYear ?? ''}
+                  onChange={(e) =>
+                    setForm({ ...form, coverageEndYear: e.target.value ? Number(e.target.value) : undefined })
+                  }
+                  placeholder="2028"
+                  required
+                />
+              </div>
+              <p className="col-span-2 text-xs text-text-muted">
+                Rentang tahun kontrak/kerja sama (mis. 2024-2028) — menentukan pilihan tahun yang tersedia di
+                dashboard Cakupan Tahunan.
+              </p>
+            </div>
+          )}
 
           <EquipmentPickerList
             label={form.equipmentScopeMode === 'PER_PERIOD' ? 'Pool Equipment (Master)' : 'Equipment yang Dicakup'}

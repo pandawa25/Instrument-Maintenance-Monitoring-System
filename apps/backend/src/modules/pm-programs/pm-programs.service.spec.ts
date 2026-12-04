@@ -124,7 +124,7 @@ describe('PmProgramsService.update — kunci equipmentScopeMode', () => {
     expect(repository.update).not.toHaveBeenCalled();
   });
 
-  it('boleh ganti mode kalau Program belum punya Periode', async () => {
+  it('boleh ganti mode kalau Program belum punya Periode (dengan coverage years)', async () => {
     const { service, repository } = buildService({});
     repository.findById.mockResolvedValue({
       ...DETAIL_ROW,
@@ -132,7 +132,11 @@ describe('PmProgramsService.update — kunci equipmentScopeMode', () => {
       _count: { periods: 0 },
     });
 
-    await service.update('pm-1', { equipmentScopeMode: 'PER_PERIOD' } as any);
+    await service.update('pm-1', {
+      equipmentScopeMode: 'PER_PERIOD',
+      coverageStartYear: 2024,
+      coverageEndYear: 2028,
+    } as any);
 
     expect(repository.update).toHaveBeenCalled();
   });
@@ -143,6 +147,73 @@ describe('PmProgramsService.update — kunci equipmentScopeMode', () => {
       ...DETAIL_ROW,
       equipmentScopeMode: 'FULL',
       _count: { periods: 3 },
+    });
+
+    await service.update('pm-1', { remarks: 'update biasa' } as any);
+
+    expect(repository.update).toHaveBeenCalled();
+  });
+});
+
+// coverageStartYear/coverageEndYear — ditentukan user saat create untuk mode PER_PERIOD,
+// dipakai membatasi dropdown tahun di dashboard Cakupan Tahunan (bukan auto currentYear±2).
+// Ditambahkan 5 Des 2026, lihat migration 20261205010000_pm_program_coverage_years.
+describe('PmProgramsService — validasi coverageStartYear/coverageEndYear', () => {
+  it('create: menolak (BadRequestException) mode PER_PERIOD tanpa coverageStartYear/coverageEndYear', async () => {
+    const { service } = buildService({});
+    const dto = { ...BASE_DTO, equipmentScopeMode: 'PER_PERIOD' };
+
+    await expect(service.create(dto)).rejects.toThrow(BadRequestException);
+  });
+
+  it('create: menolak (BadRequestException) kalau coverageEndYear < coverageStartYear', async () => {
+    const { service } = buildService({});
+    const dto = { ...BASE_DTO, equipmentScopeMode: 'PER_PERIOD', coverageStartYear: 2028, coverageEndYear: 2024 };
+
+    await expect(service.create(dto)).rejects.toThrow(BadRequestException);
+  });
+
+  it('create: berhasil untuk mode PER_PERIOD dengan coverageStartYear/coverageEndYear valid', async () => {
+    const { service, repository } = buildService({});
+    const dto = { ...BASE_DTO, equipmentScopeMode: 'PER_PERIOD', coverageStartYear: 2024, coverageEndYear: 2028 };
+
+    await service.create(dto);
+
+    expect(repository.create).toHaveBeenCalledWith(dto);
+  });
+
+  it('create: tidak mewajibkan coverageStartYear/coverageEndYear untuk mode FULL (default)', async () => {
+    const { service, repository } = buildService({});
+
+    await service.create(BASE_DTO);
+
+    expect(repository.create).toHaveBeenCalledWith(BASE_DTO);
+  });
+
+  it('update: menolak (BadRequestException) ganti ke PER_PERIOD tanpa coverageStartYear/coverageEndYear', async () => {
+    const { service, repository } = buildService({});
+    repository.findById.mockResolvedValue({
+      ...DETAIL_ROW,
+      equipmentScopeMode: 'FULL',
+      coverageStartYear: null,
+      coverageEndYear: null,
+      _count: { periods: 0 },
+    });
+
+    await expect(service.update('pm-1', { equipmentScopeMode: 'PER_PERIOD' } as any)).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it('update: berhasil kalau Program sudah PER_PERIOD dan hanya mengubah field lain (coverage years dipertahankan)', async () => {
+    const { service, repository } = buildService({});
+    repository.findById.mockResolvedValue({
+      ...DETAIL_ROW,
+      equipmentScopeMode: 'PER_PERIOD',
+      coverageStartYear: 2024,
+      coverageEndYear: 2028,
+      _count: { periods: 2 },
     });
 
     await service.update('pm-1', { remarks: 'update biasa' } as any);

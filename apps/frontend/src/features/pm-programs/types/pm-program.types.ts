@@ -46,6 +46,8 @@ export interface PmProgramListItem {
   status: PmProgramStatus;
   remarks: string | null;
   equipmentScopeMode: PmEquipmentScopeMode;
+  coverageStartYear: number | null;
+  coverageEndYear: number | null;
   totalEquipment: number;
   totalPeriod: number;
   createdAt: string;
@@ -62,6 +64,8 @@ export interface PmProgramDetail {
   status: PmProgramStatus;
   remarks: string | null;
   equipmentScopeMode: PmEquipmentScopeMode;
+  coverageStartYear: number | null;
+  coverageEndYear: number | null;
   totalPeriod: number;
   equipment: PmProgramEquipmentRef[];
   checklistItems: PmProgramChecklistItem[];
@@ -84,6 +88,9 @@ export interface PmProgramFormValues {
   status: PmProgramStatus;
   remarks?: string;
   equipmentScopeMode: PmEquipmentScopeMode;
+  // Wajib diisi (end >= start) hanya kalau equipmentScopeMode === 'PER_PERIOD'.
+  coverageStartYear?: number;
+  coverageEndYear?: number;
   equipmentIds: string[];
   checklistItems: PmChecklistItemFormValue[];
 }

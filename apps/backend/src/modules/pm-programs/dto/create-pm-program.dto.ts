@@ -11,8 +11,10 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { PmChecklistItemInputDto } from './pm-checklist-item-input.dto';
@@ -64,6 +66,28 @@ export class CreatePmProgramDto {
   @IsOptional()
   @IsEnum(PmEquipmentScopeMode)
   equipmentScopeMode?: PmEquipmentScopeMode;
+
+  @ApiProperty({
+    example: 2024,
+    required: false,
+    description: 'Wajib diisi untuk mode PER_PERIOD — tahun mulai cakupan kontrak (ditentukan user, bukan otomatis)',
+  })
+  @ValidateIf((dto) => dto.equipmentScopeMode === PmEquipmentScopeMode.PER_PERIOD)
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
+  coverageStartYear?: number;
+
+  @ApiProperty({
+    example: 2028,
+    required: false,
+    description: 'Wajib diisi untuk mode PER_PERIOD — tahun akhir cakupan kontrak (>= coverageStartYear)',
+  })
+  @ValidateIf((dto) => dto.equipmentScopeMode === PmEquipmentScopeMode.PER_PERIOD)
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
+  coverageEndYear?: number;
 
   @ApiProperty({
     type: [String],

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarClock, Plus, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -52,8 +52,28 @@ export function PmProgramDetailPage() {
   const resyncMutation = useResyncPmProgramPeriods();
 
   const isPerPeriod = program?.equipmentScopeMode === 'PER_PERIOD';
+  // Rentang tahun ditentukan USER saat Program dibuat (coverageStartYear/coverageEndYear,
+  // mis. 2024-2028 sesuai durasi kontrak) — bukan dihitung otomatis dari currentYear±2.
+  // Fallback currentYear±2 hanya untuk Program PER_PERIOD lama yang dibuat sebelum field
+  // ini ada (coverage years masih null).
+  const coverageYearOptions = useMemo(() => {
+    if (program?.coverageStartYear && program?.coverageEndYear) {
+      const length = program.coverageEndYear - program.coverageStartYear + 1;
+      return Array.from({ length }, (_, i) => program.coverageStartYear! + i);
+    }
+    const fallbackYear = new Date().getFullYear();
+    return Array.from({ length: 5 }, (_, i) => fallbackYear - 2 + i);
+  }, [program?.coverageStartYear, program?.coverageEndYear]);
   const [coverageYear, setCoverageYear] = useState(new Date().getFullYear());
   const { data: coverage } = usePmProgramCoverage(id, coverageYear, isPerPeriod);
+
+  // Kalau tahun yang sedang dipilih di luar rentang coverageStartYear-coverageEndYear
+  // Program ini (mis. masih default currentYear), pindahkan ke tahun pertama rentangnya.
+  useEffect(() => {
+    if (coverageYearOptions.length > 0 && !coverageYearOptions.includes(coverageYear)) {
+      setCoverageYear(coverageYearOptions[0]);
+    }
+  }, [coverageYearOptions, coverageYear]);
 
   async function handleResyncPeriods() {
     if (!id) return;
@@ -164,14 +184,21 @@ export function PmProgramDetailPage() {
       {isPerPeriod && (
         <Card className="p-5">
           <div className="mb-3 flex items-center justify-between">
-            <p className="text-xs font-medium uppercase tracking-wide text-text-muted">Cakupan Tahunan</p>
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-text-muted">Cakupan Tahunan</p>
+              {program.coverageStartYear && program.coverageEndYear && (
+                <p className="mt-0.5 text-xs text-text-muted">
+                  Rentang kontrak: {program.coverageStartYear}–{program.coverageEndYear}
+                </p>
+              )}
+            </div>
             <Select
               value={String(coverageYear)}
               onChange={(e) => setCoverageYear(Number(e.target.value))}
               aria-label="Pilih tahun cakupan"
               className="w-28"
             >
-              {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i).map((year) => (
+              {coverageYearOptions.map((year) => (
                 <option key={year} value={year}>
                   {year}
                 </option>
