@@ -26,11 +26,11 @@ function fmtPercent(value: number | null): string {
 }
 
 function ChartSkeleton() {
-  return <div className="h-[260px] w-full animate-pulse rounded-lg bg-surface-2" />;
+  return <div className="h-[360px] w-full animate-pulse rounded-lg bg-surface-2" />;
 }
 
 function ChartEmptyState() {
-  return <div className="flex h-[260px] items-center justify-center text-sm text-text-muted">Belum ada data.</div>;
+  return <div className="flex h-[360px] items-center justify-center text-sm text-text-muted">Belum ada data.</div>;
 }
 
 // Readiness % per bar diwarnai sesuai ambang — hijau (ready), amber (perlu perhatian),
@@ -58,7 +58,7 @@ function ReadinessByAreaChart({ data, isLoading }: { data?: ReadinessByArea[]; i
         ) : chartData.length === 0 ? (
           <ChartEmptyState />
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
+          <ResponsiveContainer width="100%" height={360}>
             <BarChart data={chartData} margin={{ top: 8, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={colors.border} vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 12, fill: colors.text }} axisLine={false} tickLine={false} />
@@ -95,7 +95,7 @@ function ReadinessByInstrumentTypeChart({ data, isLoading }: { data?: ReadinessB
         ) : chartData.length === 0 ? (
           <ChartEmptyState />
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
+          <ResponsiveContainer width="100%" height={360}>
             <BarChart data={chartData} margin={{ top: 8, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={colors.border} vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 12, fill: colors.text }} axisLine={false} tickLine={false} />
@@ -165,7 +165,7 @@ export function ReadinessSection() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="space-y-4">
         <ReadinessByAreaChart data={data?.byArea} isLoading={isLoading} />
         <ReadinessByInstrumentTypeChart data={data?.byInstrumentType} isLoading={isLoading} />
       </div>
