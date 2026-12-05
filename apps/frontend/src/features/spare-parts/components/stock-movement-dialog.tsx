@@ -34,9 +34,10 @@ interface Props {
 // stock (ledger) — dibuka dari tombol "Stock In / Adjustment" pada list/detail.
 export function StockMovementDialog({ open, onOpenChange, sparePart, canEdit, onSparePartUpdated }: Props) {
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
   const [form, setForm] = useState<CreateStockMovementPayload>(emptyForm);
 
-  const { data, isLoading } = useStockMovements(sparePart?.id, { page, limit: 10 });
+  const { data, isLoading } = useStockMovements(sparePart?.id, { page, limit });
   const createMutation = useCreateStockMovement();
 
   if (!sparePart) return null;
@@ -193,7 +194,17 @@ export function StockMovementDialog({ open, onOpenChange, sparePart, canEdit, on
               </table>
             )}
           </div>
-          {data?.meta && data.meta.total > 0 && <Pagination meta={data.meta} onPageChange={setPage} />}
+          {data?.meta && data.meta.total > 0 && (
+            <Pagination
+              meta={data.meta}
+              onPageChange={setPage}
+              onLimitChange={(newLimit) => {
+                setLimit(newLimit);
+                setPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+            />
+          )}
         </div>
       </DialogContent>
     </Dialog>

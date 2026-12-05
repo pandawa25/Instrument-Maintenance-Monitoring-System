@@ -176,7 +176,7 @@ export function PmActivityListPage() {
           />
         </div>
 
-        {data?.meta && <Pagination meta={data.meta} onPageChange={(page) => setParams((p) => ({ ...p, page }))} />}
+        {data?.meta && <Pagination meta={data.meta} onPageChange={(page) => setParams((p) => ({ ...p, page }))} onLimitChange={(limit) => setParams((p) => ({ ...p, limit, page: 1 }))} />}
       </Card>
 
       <PmExecutionFormDialog
