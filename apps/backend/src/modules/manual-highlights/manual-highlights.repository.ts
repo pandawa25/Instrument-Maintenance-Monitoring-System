@@ -33,7 +33,13 @@ export class ManualHighlightsRepository {
       data: {
         title: dto.title,
         description: dto.description,
-        date: dto.date,
+        // dto.date adalah string "YYYY-MM-DD" dari <input type="date"> di frontend (lihat
+        // ManualHighlightFormDialog) — field DateTime di Prisma butuh instance Date, bukan
+        // string mentah (konsisten dengan pola di seluruh repository lain, mis.
+        // maintenance.repository.ts: `new Date(maintenanceDate)`). Tanpa ini Prisma melempar
+        // PrismaClientValidationError yang jatuh ke cabang generic di GlobalExceptionFilter
+        // dan muncul ke client cuma sebagai "Internal server error".
+        date: dto.date ? new Date(dto.date) : undefined,
         equipmentId: dto.equipmentId,
         createdById,
       },
@@ -47,7 +53,7 @@ export class ManualHighlightsRepository {
       data: {
         title: dto.title,
         description: dto.description,
-        date: dto.date,
+        date: dto.date ? new Date(dto.date) : undefined,
         status: dto.status,
         equipmentId: dto.equipmentId,
       },
