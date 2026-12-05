@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { History, RotateCcw, UploadCloud } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -32,11 +32,19 @@ const DEFAULT_PARAMS: NotificationQueryParams = {
   sortOrder: 'desc',
 };
 
+interface Props {
+  // Deep-link dari tab Work Order (lihat WorkOrderListPage): ?openNotif=<id> auto-buka
+  // dialog detail Notification tersebut — pola sama dengan WorkOrderTabPanel.openIdFromUrl,
+  // tapi disinkron lewat effect (bukan hanya initial state) karena kedua tab sudah sama-sama
+  // ter-mount di halaman gabungan yang sama (navigasi lintas tab tidak remount komponen ini).
+  openIdFromUrl?: string | null;
+}
+
 // Panel tab "Notifikasi" di halaman gabungan Notification & Work Order (lihat
 // WorkOrderListPage) — struktur sama persis tab Work Order (stepper + filter + tabel +
 // dialog), cuma stepper-nya 2 tahap dan tidak ada aksi Highlight/Catatan (field itu milik
 // Work Order, bukan Notification).
-export function NotificationListPage() {
+export function NotificationListPage({ openIdFromUrl }: Props = {}) {
   // Permission create pada modul WORK_ORDER yang sama dipakai Notification (1 modul
   // gabungan, lihat NotificationsController backend).
   const canImport = usePermission('WORK_ORDER', 'create');
@@ -44,8 +52,12 @@ export function NotificationListPage() {
   const { data: notifTypes } = useNotificationTypes();
   const [params, setParams] = useState<NotificationQueryParams>(DEFAULT_PARAMS);
   const [tab, setTab] = useState<'all' | 'unmatched' | 'without-wo'>('all');
-  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(openIdFromUrl ?? null);
   const [importOpen, setImportOpen] = useState(false);
+
+  useEffect(() => {
+    if (openIdFromUrl) setViewingId(openIdFromUrl);
+  }, [openIdFromUrl]);
 
   const effectiveParams: NotificationQueryParams = {
     ...params,

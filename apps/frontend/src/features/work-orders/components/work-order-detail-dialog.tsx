@@ -105,7 +105,13 @@ export function WorkOrderDetailDialog({ workOrderId, onOpenChange }: Props) {
           // status notifikasi dan status work order").
           value: wo.notification ? (
             <span className="inline-flex flex-wrap items-center gap-1.5">
-              {wo.notification.notificationNo}
+              <button
+                type="button"
+                className="font-medium text-primary hover:underline"
+                onClick={() => navigate(`/work-orders?openNotif=${wo.notification!.id}`)}
+              >
+                {wo.notification.notificationNo}
+              </button>
               <StatusBadge value={wo.notification.lifecycleStage} />
               {wo.notification.userStatus && (
                 <span className="text-xs text-text-muted">({wo.notification.userStatus})</span>

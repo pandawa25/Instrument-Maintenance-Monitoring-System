@@ -1,4 +1,5 @@
 import { ClipboardList, LinkIcon, Unlink } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { LoadingState } from '@/components/shared/loading-state';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -40,6 +41,8 @@ export function WorkOrderTable({
   onToggleHighlight,
   togglingHighlightId,
 }: Props) {
+  const navigate = useNavigate();
+
   if (isLoading) return <LoadingState />;
   if (rows.length === 0) {
     return <EmptyState icon={ClipboardList} message="Belum ada data Work Order — import dari export ERP terlebih dahulu." />;
@@ -77,7 +80,19 @@ export function WorkOrderTable({
             </td>
             <td className="px-4 py-2.5 text-text-muted">{fmtDate(row.basicStartDate)}</td>
             <td className="px-4 py-2.5 text-text-muted">{fmtDate(row.basicFinDate)}</td>
-            <td className="px-4 py-2.5 text-text-muted">{row.notification?.notificationNo ?? '—'}</td>
+            <td className="px-4 py-2.5 text-text-muted">
+              {row.notification ? (
+                <button
+                  type="button"
+                  className="font-medium text-primary hover:underline"
+                  onClick={() => navigate(`/work-orders?openNotif=${row.notification!.id}`)}
+                >
+                  {row.notification.notificationNo}
+                </button>
+              ) : (
+                '—'
+              )}
+            </td>
             <td className="px-4 py-2.5 font-medium text-text">{row.orderNo}</td>
             <td className="max-w-[220px] truncate px-4 py-2.5" title={row.description}>
               {row.description}

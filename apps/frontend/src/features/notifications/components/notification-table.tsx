@@ -1,4 +1,5 @@
 import { Bell, LinkIcon, TriangleAlert, Unlink } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { LoadingState } from '@/components/shared/loading-state';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -26,6 +27,8 @@ interface Props {
 // Work Order itu (lihat detail dialog WO untuk status Work Order) supaya tidak tertukar dengan
 // status Notification di baris yang sama.
 export function NotificationTable({ rows, isLoading, onView, sortBy, sortOrder, onSort }: Props) {
+  const navigate = useNavigate();
+
   if (isLoading) return <LoadingState />;
   if (rows.length === 0) {
     return <EmptyState icon={Bell} message="Belum ada data Notification — import dari export ERP terlebih dahulu." />;
@@ -85,7 +88,22 @@ export function NotificationTable({ rows, isLoading, onView, sortBy, sortOrder, 
               )}
             </td>
             <td className="px-4 py-2.5 text-text-muted">
-              {row.workOrders.length > 0 ? row.workOrders[0].orderNo : <span className="italic">Belum ada</span>}
+              {row.workOrders.length > 0 ? (
+                <span className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    className="font-medium text-primary hover:underline"
+                    onClick={() => navigate(`/work-orders?open=${row.workOrders[0].id}`)}
+                  >
+                    {row.workOrders[0].orderNo}
+                  </button>
+                  {row.workOrders.length > 1 && (
+                    <span className="text-xs text-text-muted">(+{row.workOrders.length - 1} lainnya)</span>
+                  )}
+                </span>
+              ) : (
+                <span className="italic">Belum ada</span>
+              )}
             </td>
             <td className="px-4 py-2.5">
               <StatusBadge value={row.priority} />

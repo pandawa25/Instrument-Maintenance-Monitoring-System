@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ClipboardList, History, RotateCcw, UploadCloud } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -67,10 +67,17 @@ function WorkOrderTabPanel({ navState, openIdFromUrl }: { navState: NavState | n
     lifecycleStage: navState?.lifecycleStage,
   });
   const [tab, setTab] = useState<'all' | 'unmatched'>(navState?.tab ?? 'all');
-  // Deep-link dari halaman Highlight Pekerjaan: ?open=<id> auto-buka dialog detail WO
-  // tersebut tanpa perlu rute per-id (list ini memang pakai dialog, bukan halaman detail).
+  // Deep-link dari halaman Highlight Pekerjaan ATAU dari link "No. Notification" di tab
+  // Notifikasi: ?open=<id> auto-buka dialog detail WO tersebut tanpa perlu rute per-id (list
+  // ini memang pakai dialog, bukan halaman detail). Disinkron lewat effect (bukan cuma
+  // initial state) karena tab Notifikasi & Work Order sama-sama ter-mount di halaman
+  // gabungan yang sama — klik link lintas tab tidak remount komponen ini.
   const [viewingId, setViewingId] = useState<string | null>(openIdFromUrl);
   const [importOpen, setImportOpen] = useState(false);
+
+  useEffect(() => {
+    if (openIdFromUrl) setViewingId(openIdFromUrl);
+  }, [openIdFromUrl]);
 
   const effectiveParams: WorkOrderQueryParams = { ...params, unmatchedOnly: tab === 'unmatched' || undefined };
   const { data, isLoading } = useWorkOrderList(effectiveParams);
@@ -228,14 +235,27 @@ export function WorkOrderListPage() {
   // langsung membawa filter + tab luar yang relevan ke sini.
   const location = useLocation();
   const navState = location.state as NavState | null;
-  const openIdFromUrl = new URLSearchParams(location.search).get('open');
+  const searchParams = new URLSearchParams(location.search);
+  const openIdFromUrl = searchParams.get('open');
+  // Deep-link dari link "No. Notification" di tabel/detail Work Order: ?openNotif=<id> auto-
+  // buka dialog detail Notification tersebut di tab Notifikasi (lihat NotificationListPage).
+  const openNotifIdFromUrl = searchParams.get('openNotif');
   // Default tab luar: kalau ada sinyal yang jelas-jelas soal Work Order (filter stage/tab
   // dari Dashboard, atau deep-link ?open= dari Highlight Pekerjaan), langsung ke tab Work
-  // Order. Selain itu default ke Notifikasi (tahap pertama alur ERP: Notifikasi dulu baru
-  // eskalasi jadi Work Order).
+  // Order. ?openNotif= selalu ke tab Notifikasi. Selain itu default ke Notifikasi (tahap
+  // pertama alur ERP: Notifikasi dulu baru eskalasi jadi Work Order).
   const [outerTab, setOuterTab] = useState<'notifications' | 'work-orders'>(
-    navState?.view ?? (navState?.lifecycleStage || navState?.tab || openIdFromUrl ? 'work-orders' : 'notifications'),
+    navState?.view ??
+      (openNotifIdFromUrl ? 'notifications' : navState?.lifecycleStage || navState?.tab || openIdFromUrl ? 'work-orders' : 'notifications'),
   );
+
+  // Sinkron tab luar setiap kali query berubah (bukan hanya saat mount pertama) — supaya
+  // klik link Notification <-> Work Order saat KEDUA tab sudah sama-sama ter-mount (sejak
+  // ini 1 route gabungan) tetap memindahkan tab yang aktif, bukan cuma mengubah URL.
+  useEffect(() => {
+    if (openIdFromUrl) setOuterTab('work-orders');
+    else if (openNotifIdFromUrl) setOuterTab('notifications');
+  }, [openIdFromUrl, openNotifIdFromUrl]);
 
   return (
     <div className="space-y-4">
@@ -255,7 +275,7 @@ export function WorkOrderListPage() {
       />
 
       <TabPanel active={outerTab === 'notifications'}>
-        <NotificationListPage />
+        <NotificationListPage openIdFromUrl={openNotifIdFromUrl} />
       </TabPanel>
 
       <TabPanel active={outerTab === 'work-orders'}>
