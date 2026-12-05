@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Criticality, EquipmentStatus, FailAction } from '@prisma/client';
+import { ConditionStatus, Criticality, EquipmentStatus, FailAction } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
@@ -126,4 +126,19 @@ export class CreateEquipmentDto {
   @IsString()
   @MaxLength(500)
   remarks?: string;
+
+  // Axis kondisi fisik/fungsional — terpisah dari `status` operasional di atas.
+  // Lihat catatan di Equipment.conditionStatus (schema.prisma). Tidak divalidasi
+  // "conditionNote wajib kalau conditionStatus != GOOD" — konsisten dengan field
+  // lain di DTO ini yang tidak saling mewajibkan (MVP, validasi silang di frontend saja).
+  @ApiProperty({ enum: ConditionStatus, default: ConditionStatus.GOOD, required: false })
+  @IsOptional()
+  @IsEnum(ConditionStatus)
+  conditionStatus?: ConditionStatus;
+
+  @ApiProperty({ required: false, maxLength: 500, description: 'Catatan kondisi — mis. indikasi korosi, display kurang jelas' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  conditionNote?: string;
 }

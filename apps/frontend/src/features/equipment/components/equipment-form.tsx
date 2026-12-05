@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useCreateEquipment, useUpdateEquipment } from '../hooks/use-equipment';
 import { useAreasLookup, useInstrumentNames } from '../hooks/use-equipment-lookups';
 import { isValveInstrumentName, type Equipment, type EquipmentFormValues, type FailAction } from '../types/equipment.types';
@@ -28,6 +29,8 @@ const EMPTY_FORM: EquipmentFormValues = {
   failAction: '',
   status: 'ACTIVE',
   criticality: 'MEDIUM',
+  conditionStatus: 'GOOD',
+  conditionNote: '',
   remarks: '',
 };
 
@@ -88,6 +91,8 @@ export function EquipmentForm({ equipment, onSuccess, onCancel }: Props) {
         failAction: equipment.failAction ?? '',
         status: equipment.status,
         criticality: equipment.criticality,
+        conditionStatus: equipment.conditionStatus,
+        conditionNote: equipment.conditionNote ?? '',
         remarks: equipment.remarks ?? '',
       });
       setTagSuffix(stripAreaPrefix(equipment.tagNumber, equipment.area.areaCode));
@@ -125,6 +130,7 @@ export function EquipmentForm({ equipment, onSuccess, onCancel }: Props) {
         size: isValve ? form.size || undefined : undefined,
         rating: isValve ? form.rating || undefined : undefined,
         failAction: isValve && form.failAction ? form.failAction : undefined,
+        conditionNote: form.conditionNote || undefined,
       };
       if (isEdit && equipment) {
         await updateMutation.mutateAsync({ id: equipment.id, payload });
@@ -368,6 +374,33 @@ export function EquipmentForm({ equipment, onSuccess, onCancel }: Props) {
           <option value="LOW">Low</option>
         </Select>
       </div>
+
+      <div>
+        <Label htmlFor="conditionStatus">Condition Status</Label>
+        <Select
+          id="conditionStatus"
+          value={form.conditionStatus}
+          onChange={(e) => setForm({ ...form, conditionStatus: e.target.value as EquipmentFormValues['conditionStatus'] })}
+        >
+          <option value="GOOD">Good</option>
+          <option value="MAINTENANCE_REQUIRED">Maintenance Required</option>
+          <option value="OUT_OF_SPECIFICATION">Out of Specification</option>
+        </Select>
+      </div>
+
+      {form.conditionStatus !== 'GOOD' && (
+        <div>
+          <Label htmlFor="conditionNote">Condition Note</Label>
+          <Textarea
+            id="conditionNote"
+            value={form.conditionNote}
+            onChange={(e) => setForm({ ...form, conditionNote: e.target.value })}
+            placeholder="mis. indikasi korosi housing, display kurang jelas"
+            maxLength={500}
+            rows={2}
+          />
+        </div>
+      )}
 
       <div className="col-span-2">
         <Label htmlFor="remarks">Remarks</Label>

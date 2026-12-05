@@ -33,6 +33,15 @@ const STATUS_STYLES: Record<string, string> = {
   STOCK_OUT: 'bg-danger/10 text-danger-badge-text border-danger/30',
   ADJUSTMENT: 'bg-warning/10 text-warning-badge-text border-warning/30',
   GOOD: 'bg-success/10 text-success-badge-text border-success/30',
+  // ConditionStatus (Equipment.conditionStatus, terinspirasi NAMUR NE 107) — dipakai
+  // badge Condition di List Instrument & drill-down Readiness Dashboard.
+  MAINTENANCE_REQUIRED: 'bg-warning/10 text-warning-badge-text border-warning/30',
+  OUT_OF_SPECIFICATION: 'bg-warning/10 text-warning-badge-text border-warning/30',
+  // ReadinessCategory (Instrument Readiness Dashboard) — READY/STANDBY menumpang warna
+  // EquipmentStatus (ACTIVE/STANDBY) yang sudah ada di atas, DEGRADED/DOWN baru.
+  READY: 'bg-success/10 text-success-badge-text border-success/30',
+  DEGRADED: 'bg-warning/10 text-warning-badge-text border-warning/30',
+  DOWN: 'bg-danger/10 text-danger-badge-text border-danger/30',
   FAIR: 'bg-secondary/10 text-secondary-badge-text border-secondary/30',
   POOR: 'bg-warning/10 text-warning-badge-text border-warning/30',
   CRITICAL: 'bg-danger/10 text-danger-badge-text border-danger/30',

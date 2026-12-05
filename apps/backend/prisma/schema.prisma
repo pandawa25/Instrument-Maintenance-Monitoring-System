@@ -74,6 +74,16 @@ enum Criticality {
   LOW
 }
 
+// Kondisi fisik/fungsional equipment saat ini — terinspirasi NAMUR NE 107 (lihat catatan
+// di field Equipment.conditionStatus). FAILURE dari NE 107 sengaja TIDAK dimodelkan sebagai
+// nilai di sini — itu sudah terwakili lewat Equipment.status = OUT_OF_SERVICE atau adanya
+// Corrective Maintenance yang masih terbuka (lihat DashboardService.deriveReadinessCategory).
+enum ConditionStatus {
+  GOOD
+  MAINTENANCE_REQUIRED // fungsi tetap normal, ada observasi yang perlu ditindaklanjuti (mis. indikasi korosi, display kurang jelas)
+  OUT_OF_SPECIFICATION // fungsi di luar rentang spesifikasi tapi masih bisa diandalkan sementara
+}
+
 enum FailureCategory {
   INSTRUMENT
   ELECTRICAL
@@ -331,6 +341,15 @@ model Equipment {
   failAction       FailAction?     @map("fail_action")
   status           EquipmentStatus @default(ACTIVE)
   criticality      Criticality     @default(MEDIUM)
+  // Axis TERPISAH dari `status` di atas: `status` menjawab "apakah equipment ini sedang
+  // dioperasikan" (ACTIVE/STANDBY/OUT_OF_SERVICE), sedangkan conditionStatus menjawab
+  // "bagaimana kondisi fisik/fungsionalnya saat ini" — terinspirasi NAMUR NE 107 (lihat
+  // juga referensi NE 107 di komentar enum FailureMode). Equipment bisa saja ACTIVE
+  // (tetap beroperasi normal) TAPI conditionStatus = MAINTENANCE_REQUIRED (mis. ada
+  // indikasi korosi atau display kurang jelas yang belum mengganggu fungsi tapi perlu
+  // ditindaklanjuti). Dipakai di Instrument Readiness Dashboard (lihat DashboardService).
+  conditionStatus  ConditionStatus @default(GOOD) @map("condition_status")
+  conditionNote    String?         @db.VarChar(500) @map("condition_note")
   remarks          String?         @db.VarChar(500)
   // Batch bulk-upload yang membuat baris ini — nullable karena mayoritas equipment dibuat
   // manual lewat form, bukan dari import. Murni untuk penelusuran/audit ("equipment ini dari
@@ -361,6 +380,7 @@ model Equipment {
   @@index([instrumentNameId])
   @@index([status])
   @@index([areaId, status])
+  @@index([conditionStatus])
   @@index([importBatchId])
   // Index biasa (bukan unique) supaya schema tidak "buta" soal index di kolom ini — lihat
   // catatan di field tagNumber. Uniqueness case-insensitive & partial ada di migration SQL.

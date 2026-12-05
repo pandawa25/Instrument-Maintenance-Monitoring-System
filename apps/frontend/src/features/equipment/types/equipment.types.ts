@@ -2,6 +2,17 @@ export type EquipmentStatus = 'ACTIVE' | 'STANDBY' | 'OUT_OF_SERVICE';
 export type Criticality = 'HIGH' | 'MEDIUM' | 'LOW';
 export type FailAction = 'CLOSE' | 'OPEN' | 'LAST_POSITION';
 
+// Axis TERPISAH dari EquipmentStatus di atas — lihat catatan di Equipment.conditionStatus
+// (backend schema.prisma). EquipmentStatus menjawab "dioperasikan atau tidak", conditionStatus
+// menjawab "kondisi fisik/fungsionalnya sekarang bagaimana" (terinspirasi NAMUR NE 107).
+export type ConditionStatus = 'GOOD' | 'MAINTENANCE_REQUIRED' | 'OUT_OF_SPECIFICATION';
+
+export const CONDITION_STATUS_LABEL: Record<ConditionStatus, string> = {
+  GOOD: 'Good',
+  MAINTENANCE_REQUIRED: 'Maintenance Required',
+  OUT_OF_SPECIFICATION: 'Out of Specification',
+};
+
 export const FAIL_ACTION_LABEL: Record<FailAction, string> = {
   CLOSE: 'Close',
   OPEN: 'Open',
@@ -67,6 +78,8 @@ export interface Equipment {
   failAction: FailAction | null;
   status: EquipmentStatus;
   criticality: Criticality;
+  conditionStatus: ConditionStatus;
+  conditionNote: string | null;
   remarks: string | null;
   lastMaintenanceDate: string | null;
   createdAt: string;
@@ -92,6 +105,8 @@ export interface EquipmentFormValues {
   failAction?: FailAction | '';
   status: EquipmentStatus;
   criticality: Criticality;
+  conditionStatus: ConditionStatus;
+  conditionNote?: string;
   remarks?: string;
 }
 

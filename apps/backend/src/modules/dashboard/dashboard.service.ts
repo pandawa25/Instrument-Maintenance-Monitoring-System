@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ConditionStatus, Criticality, EquipmentStatus } from '@prisma/client';
 import { DashboardRepository } from './dashboard.repository';
 import type { TrendMetric, TrendSource } from './dto/get-trend-query.dto';
 
@@ -124,6 +125,109 @@ function derivePeriodStatus(plannedDate: Date, total: number, resolved: number):
   if (isPastDue) return 'OVERDUE';
   if (resolved > 0) return 'IN_PROGRESS';
   return 'SCHEDULED';
+}
+
+// ================= Instrument Readiness Dashboard =================
+// Snapshot kondisi SAAT INI per equipment — beda dari Health Index (skor komposit
+// historis MTTR/MTBF/failure). Jawab pertanyaan "mana yang tidak siap pakai SEKARANG
+// dan kenapa", bukan "performanya bagaimana selama N bulan terakhir".
+
+type ReadinessCategory = 'READY' | 'MAINTENANCE_REQUIRED' | 'DEGRADED' | 'DOWN' | 'STANDBY';
+
+interface ReadinessEquipmentInput {
+  status: EquipmentStatus;
+  conditionStatus: ConditionStatus;
+  conditionNote: string | null;
+}
+
+interface ReadinessItem {
+  equipmentId: string;
+  tagNumber: string;
+  service: string;
+  areaCode: string;
+  areaName: string;
+  criticality: Criticality;
+  status: EquipmentStatus;
+  conditionStatus: ConditionStatus;
+  category: ReadinessCategory;
+  reason: string;
+}
+
+// Urutan prioritas SENGAJA fixed (bukan skor tertimbang seperti Health Index) —
+// 1 equipment hanya pernah masuk 1 kategori, diambil yang paling parah kalau beberapa
+// kondisi terjadi bersamaan (mis. PM overdue SEKALIGUS conditionStatus != GOOD -> DEGRADED,
+// bukan MAINTENANCE_REQUIRED, karena compliance PM dianggap lebih mendesak).
+function deriveReadinessCategory(
+  eq: ReadinessEquipmentInput,
+  hasOpenMaintenance: boolean,
+  hasOverduePm: boolean,
+): ReadinessCategory {
+  if (eq.status === 'OUT_OF_SERVICE' || hasOpenMaintenance) return 'DOWN';
+  if (hasOverduePm) return 'DEGRADED';
+  if (eq.conditionStatus !== 'GOOD') return 'MAINTENANCE_REQUIRED';
+  if (eq.status === 'STANDBY') return 'STANDBY';
+  return 'READY';
+}
+
+function readinessReason(
+  category: ReadinessCategory,
+  eq: ReadinessEquipmentInput,
+  hasOpenMaintenance: boolean,
+): string {
+  switch (category) {
+    case 'DOWN':
+      if (eq.status === 'OUT_OF_SERVICE' && hasOpenMaintenance) {
+        return 'Out of Service & ada corrective maintenance terbuka';
+      }
+      return eq.status === 'OUT_OF_SERVICE' ? 'Out of Service' : 'Ada corrective maintenance terbuka';
+    case 'DEGRADED':
+      return 'PM overdue — periode pemeliharaan terlewat jadwal';
+    case 'MAINTENANCE_REQUIRED': {
+      const label = eq.conditionStatus === 'OUT_OF_SPECIFICATION' ? 'Out of Specification' : 'Maintenance Required';
+      return eq.conditionNote?.trim() ? `${label}: ${eq.conditionNote.trim()}` : label;
+    }
+    case 'STANDBY':
+      return 'Standby — tidak sedang dioperasikan';
+    default:
+      return '';
+  }
+}
+
+const READINESS_SEVERITY_RANK: Record<ReadinessCategory, number> = {
+  DOWN: 0,
+  DEGRADED: 1,
+  MAINTENANCE_REQUIRED: 2,
+  READY: 3,
+  STANDBY: 4,
+};
+
+const CRITICALITY_RANK: Record<Criticality, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+
+interface ReadinessCounts {
+  ready: number;
+  maintenanceRequired: number;
+  degraded: number;
+  down: number;
+  standby: number;
+}
+
+function emptyReadinessCounts(): ReadinessCounts {
+  return { ready: 0, maintenanceRequired: 0, degraded: 0, down: 0, standby: 0 };
+}
+
+function bumpReadinessCount(counts: ReadinessCounts, category: ReadinessCategory): void {
+  if (category === 'READY') counts.ready += 1;
+  else if (category === 'MAINTENANCE_REQUIRED') counts.maintenanceRequired += 1;
+  else if (category === 'DEGRADED') counts.degraded += 1;
+  else if (category === 'DOWN') counts.down += 1;
+  else counts.standby += 1;
+}
+
+// Standby sengaja DIKELUARKAN dari denominator — equipment idle disengaja bukan
+// representasi kegagalan, memasukkannya akan mengecilkan % secara tidak adil.
+function readinessPercent(counts: ReadinessCounts): number | null {
+  const denom = counts.ready + counts.maintenanceRequired + counts.degraded + counts.down;
+  return denom > 0 ? round1((counts.ready / denom) * 100) : null;
 }
 
 function monthKey(date: Date): string {
@@ -516,6 +620,87 @@ export class DashboardService {
       period: { months: rangeMonths, from: since.toISOString() },
       summary,
       items: allItems,
+    };
+  }
+
+  async getReadiness() {
+    const [equipmentList, openMaintenanceIds, overduePmIds, areaLookup] = await Promise.all([
+      this.repository.getEquipmentForReadiness(),
+      this.repository.getEquipmentIdsWithOpenMaintenance(),
+      this.repository.getEquipmentIdsWithOverduePm(),
+      this.repository.getAreaLookup(),
+    ]);
+
+    const overallCounts = emptyReadinessCounts();
+    // Pre-seed HIGH/MEDIUM/LOW supaya ketiganya selalu tampil di dashboard walau count-nya 0
+    // (mis. kalau tidak ada equipment LOW criticality yang Down, barisnya tetap muncul dgn 0).
+    const byCriticalityAcc = new Map<Criticality, ReadinessCounts>([
+      ['HIGH', emptyReadinessCounts()],
+      ['MEDIUM', emptyReadinessCounts()],
+      ['LOW', emptyReadinessCounts()],
+    ]);
+    const byAreaAcc = new Map<string, { areaCode: string; areaName: string; counts: ReadinessCounts }>();
+
+    const items: ReadinessItem[] = (equipmentList as any[]).map((eq) => {
+      const hasOpenMaintenance = openMaintenanceIds.has(eq.id);
+      const hasOverduePm = overduePmIds.has(eq.id);
+      const category = deriveReadinessCategory(eq, hasOpenMaintenance, hasOverduePm);
+      const area = areaLookup.get(eq.areaId);
+      const areaCode = area?.areaCode ?? '-';
+      const areaName = area?.areaName ?? '-';
+
+      bumpReadinessCount(overallCounts, category);
+      bumpReadinessCount(byCriticalityAcc.get(eq.criticality as Criticality) as ReadinessCounts, category);
+
+      let areaAcc = byAreaAcc.get(eq.areaId);
+      if (!areaAcc) {
+        areaAcc = { areaCode, areaName, counts: emptyReadinessCounts() };
+        byAreaAcc.set(eq.areaId, areaAcc);
+      }
+      bumpReadinessCount(areaAcc.counts, category);
+
+      return {
+        equipmentId: eq.id as string,
+        tagNumber: eq.tagNumber as string,
+        service: eq.service as string,
+        areaCode,
+        areaName,
+        criticality: eq.criticality as Criticality,
+        status: eq.status as EquipmentStatus,
+        conditionStatus: eq.conditionStatus as ConditionStatus,
+        category,
+        reason: readinessReason(category, eq, hasOpenMaintenance),
+      };
+    });
+
+    const nonReadyItems = items
+      .filter((i) => i.category !== 'READY' && i.category !== 'STANDBY')
+      .sort((a, b) => {
+        const severityDiff = READINESS_SEVERITY_RANK[a.category] - READINESS_SEVERITY_RANK[b.category];
+        if (severityDiff !== 0) return severityDiff;
+        return CRITICALITY_RANK[a.criticality] - CRITICALITY_RANK[b.criticality];
+      });
+
+    return {
+      summary: {
+        totalEquipment: items.length,
+        readinessPercent: readinessPercent(overallCounts),
+        ...overallCounts,
+      },
+      byCriticality: (['HIGH', 'MEDIUM', 'LOW'] as const).map((criticality) => ({
+        criticality,
+        readinessPercent: readinessPercent(byCriticalityAcc.get(criticality) as ReadinessCounts),
+        ...(byCriticalityAcc.get(criticality) as ReadinessCounts),
+      })),
+      byArea: Array.from(byAreaAcc.values())
+        .map((acc) => ({
+          areaCode: acc.areaCode,
+          areaName: acc.areaName,
+          readinessPercent: readinessPercent(acc.counts),
+          ...acc.counts,
+        }))
+        .sort((a, b) => a.areaCode.localeCompare(b.areaCode)),
+      items: nonReadyItems,
     };
   }
 

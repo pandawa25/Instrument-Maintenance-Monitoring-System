@@ -83,6 +83,7 @@ export function EquipmentTable({
           <th className="px-4 py-2.5 font-medium">Type</th>
           <th className="px-4 py-2.5 font-medium">Range / Size</th>
           <th className="px-4 py-2.5 font-medium">Status</th>
+          <th className="px-4 py-2.5 font-medium">Condition</th>
           <th className="px-4 py-2.5 font-medium">Last Maintenance</th>
           <th className="px-4 py-2.5 font-medium text-right">Action</th>
         </tr>
@@ -122,6 +123,13 @@ export function EquipmentTable({
             <td className="px-4 py-2.5 text-text-muted">{rangeOrSizeCell(item)}</td>
             <td className="px-4 py-2.5">
               <StatusBadge value={item.status} dot />
+            </td>
+            <td className="px-4 py-2.5">
+              {item.conditionStatus === 'GOOD' ? (
+                <span className="text-text-muted">—</span>
+              ) : (
+                <StatusBadge value={item.conditionStatus} dot />
+              )}
             </td>
             <td className="px-4 py-2.5 text-text-muted">
               {item.lastMaintenanceDate ? new Date(item.lastMaintenanceDate).toLocaleDateString('id-ID') : '—'}

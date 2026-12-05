@@ -3,6 +3,7 @@ import {
   fetchDashboardCharts,
   fetchDashboardHealthIndex,
   fetchDashboardKpi,
+  fetchDashboardReadiness,
   fetchDashboardRecent,
   fetchDashboardSummary,
   fetchDashboardTrend,
@@ -44,6 +45,14 @@ export function useDashboardHealthIndex(months: number) {
   return useQuery({
     queryKey: ['dashboard', 'health-index', months],
     queryFn: () => fetchDashboardHealthIndex(months),
+    staleTime: STALE_TIME,
+  });
+}
+
+export function useDashboardReadiness() {
+  return useQuery({
+    queryKey: ['dashboard', 'readiness'],
+    queryFn: fetchDashboardReadiness,
     staleTime: STALE_TIME,
   });
 }

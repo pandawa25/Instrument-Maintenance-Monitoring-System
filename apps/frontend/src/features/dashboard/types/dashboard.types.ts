@@ -161,6 +161,56 @@ export interface DashboardHealthIndex {
   items: HealthIndexItem[];
 }
 
+// ================= Instrument Readiness Dashboard =================
+// Snapshot kondisi SAAT INI per equipment — beda dari Health Index di atas yang
+// berbasis histori MTTR/MTBF. Lihat DashboardService.getReadiness() (backend).
+
+export type ReadinessCategory = 'READY' | 'MAINTENANCE_REQUIRED' | 'DEGRADED' | 'DOWN' | 'STANDBY';
+
+export interface ReadinessCounts {
+  ready: number;
+  maintenanceRequired: number;
+  degraded: number;
+  down: number;
+  standby: number;
+}
+
+export interface ReadinessSummary extends ReadinessCounts {
+  totalEquipment: number;
+  readinessPercent: number | null;
+}
+
+export interface ReadinessByCriticality extends ReadinessCounts {
+  criticality: 'HIGH' | 'MEDIUM' | 'LOW';
+  readinessPercent: number | null;
+}
+
+export interface ReadinessByArea extends ReadinessCounts {
+  areaCode: string;
+  areaName: string;
+  readinessPercent: number | null;
+}
+
+export interface ReadinessItem {
+  equipmentId: string;
+  tagNumber: string;
+  service: string;
+  areaCode: string;
+  areaName: string;
+  criticality: 'HIGH' | 'MEDIUM' | 'LOW';
+  status: 'ACTIVE' | 'STANDBY' | 'OUT_OF_SERVICE';
+  conditionStatus: 'GOOD' | 'MAINTENANCE_REQUIRED' | 'OUT_OF_SPECIFICATION';
+  category: ReadinessCategory;
+  reason: string;
+}
+
+export interface DashboardReadiness {
+  summary: ReadinessSummary;
+  byCriticality: ReadinessByCriticality[];
+  byArea: ReadinessByArea[];
+  items: ReadinessItem[];
+}
+
 // Harus persis sama dengan TREND_METRICS di backend
 // (apps/backend/src/modules/dashboard/dto/get-trend-query.dto.ts).
 export const TREND_METRICS = [

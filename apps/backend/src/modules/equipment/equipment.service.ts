@@ -45,6 +45,8 @@ export class EquipmentService {
       failAction: equipment.failAction,
       status: equipment.status,
       criticality: equipment.criticality,
+      conditionStatus: equipment.conditionStatus,
+      conditionNote: equipment.conditionNote,
       remarks: equipment.remarks,
       lastMaintenanceDate: equipment.maintenance[0]?.maintenanceDate ?? null,
       createdAt: equipment.createdAt,

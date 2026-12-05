@@ -68,4 +68,14 @@ export class DashboardController {
   getHealthIndex(@Query('months') months?: string) {
     return this.dashboardService.getHealthIndex(months ? Number(months) : undefined);
   }
+
+  @Get('readiness')
+  @ApiOperation({
+    summary:
+      'Instrument Readiness — snapshot kondisi SAAT INI per equipment (Ready/Maintenance ' +
+      'Required/Degraded/Down/Standby), beda dari health-index yang berbasis histori',
+  })
+  getReadiness() {
+    return this.dashboardService.getReadiness();
+  }
 }

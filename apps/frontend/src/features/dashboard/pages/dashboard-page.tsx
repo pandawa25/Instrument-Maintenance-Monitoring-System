@@ -10,6 +10,7 @@ import {
   Lock,
   PauseCircle,
   PlayCircle,
+  Radar,
   ShieldCheck,
   Unlink,
   Wrench,
@@ -30,6 +31,7 @@ import {
 import { LatestMaintenanceTable, UpcomingPmList } from '../components/dashboard-recent';
 import { KpiSection } from '../components/kpi-section';
 import { HealthIndexSection } from '../components/health-index-section';
+import { ReadinessSection } from '../components/readiness-section';
 import { DateRangePicker } from '../components/date-range-picker';
 import { TabOverviewSection } from '../components/tab-overview-section';
 import type { ClickableCardDef } from '../components/clickable-summary-cards';
@@ -42,6 +44,7 @@ import type { TrendSource } from '../types/dashboard.types';
 const BASE_TABS = [
   { value: 'maintenance', label: 'Aktivitas Maintenance', icon: Wrench },
   { value: 'equipment', label: 'Sebaran Equipment', icon: Gauge },
+  { value: 'readiness', label: 'Readiness', icon: Radar },
   { value: 'reliability', label: 'KPI & Reliability', icon: ShieldCheck },
 ];
 
@@ -139,6 +142,10 @@ export function DashboardPage() {
             <EquipmentByCriticalityChart data={charts?.equipmentByCriticality} isLoading={chartsLoading} />
           </div>
         </div>
+      </TabPanel>
+
+      <TabPanel active={tab === 'readiness'}>
+        <ReadinessSection />
       </TabPanel>
 
       <TabPanel active={tab === 'reliability'}>

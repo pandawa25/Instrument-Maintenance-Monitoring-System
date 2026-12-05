@@ -3,6 +3,7 @@ import type {
   DashboardCharts,
   DashboardHealthIndex,
   DashboardKpi,
+  DashboardReadiness,
   DashboardRecent,
   DashboardSummary,
   TrendMetric,
@@ -40,5 +41,10 @@ export async function fetchDashboardHealthIndex(months: number) {
 
 export async function fetchDashboardTrend(metric: TrendMetric, from: string, to: string, source?: TrendSource) {
   const { data } = await api.get<{ data: TrendPoint[] }>('/dashboard/trend', { params: { metric, from, to, source } });
+  return data.data;
+}
+
+export async function fetchDashboardReadiness() {
+  const { data } = await api.get<{ data: DashboardReadiness }>('/dashboard/readiness');
   return data.data;
 }

@@ -12,8 +12,12 @@ function buildRepository() {
     },
     correctiveMaintenance: {
       groupBy: jest.fn().mockResolvedValue([]),
+      findMany: jest.fn().mockResolvedValue([]),
     },
     area: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    equipment: {
       findMany: jest.fn().mockResolvedValue([]),
     },
   };
@@ -125,5 +129,44 @@ describe('DashboardRepository.getPmExecutionsInPeriod', () => {
         where: { deletedAt: null, status: { not: 'CANCELLED' }, pmPeriod: { plannedDate: { gte: since } } },
       }),
     );
+  });
+});
+
+describe('DashboardRepository.getEquipmentIdsWithOpenMaintenance', () => {
+  it('filter status OPEN/IN_PROGRESS/WAITING_MATERIAL, kecualikan baris needsReview (equipmentId null)', async () => {
+    const { repository, prisma } = buildRepository();
+    (prisma.correctiveMaintenance.findMany as jest.Mock).mockResolvedValue([
+      { equipmentId: 'eq-1' },
+      { equipmentId: 'eq-2' },
+    ]);
+
+    const result = await repository.getEquipmentIdsWithOpenMaintenance();
+
+    expect(prisma.correctiveMaintenance.findMany).toHaveBeenCalledWith({
+      where: { deletedAt: null, status: { in: ['OPEN', 'IN_PROGRESS', 'WAITING_MATERIAL'] }, equipmentId: { not: null } },
+      select: { equipmentId: true },
+      distinct: ['equipmentId'],
+    });
+    expect(result).toEqual(new Set(['eq-1', 'eq-2']));
+  });
+});
+
+describe('DashboardRepository.getEquipmentIdsWithOverduePm', () => {
+  it('filter status belum selesai (PENDING/IN_PROGRESS) DAN plannedDate periode sudah lewat', async () => {
+    const { repository, prisma } = buildRepository();
+    (prisma.pmPeriodExecution.findMany as jest.Mock).mockResolvedValue([{ equipmentId: 'eq-3' }]);
+
+    const result = await repository.getEquipmentIdsWithOverduePm();
+
+    expect(prisma.pmPeriodExecution.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          deletedAt: null,
+          status: { in: ['PENDING', 'IN_PROGRESS'] },
+          pmPeriod: { plannedDate: { lt: expect.any(Date) } },
+        }),
+      }),
+    );
+    expect(result).toEqual(new Set(['eq-3']));
   });
 });

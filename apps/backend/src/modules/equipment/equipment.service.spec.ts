@@ -119,3 +119,28 @@ describe('EquipmentService.remove', () => {
     expect(repository.softDelete).not.toHaveBeenCalled();
   });
 });
+
+describe('EquipmentService.findOne — mapping conditionStatus/conditionNote', () => {
+  it('meneruskan conditionStatus & conditionNote ke list item', async () => {
+    const { service } = buildService({
+      findByIdResult: {
+        id: 'eq-1',
+        tagNumber: 'PT-001',
+        status: 'ACTIVE',
+        criticality: 'HIGH',
+        conditionStatus: 'MAINTENANCE_REQUIRED',
+        conditionNote: 'Indikasi korosi housing',
+        area: { id: 'area-1', areaCode: 'A1', areaName: 'Area 1' },
+        instrumentName: { id: 'in-1', code: 'PT', name: 'Pressure Transmitter' },
+        maintenance: [],
+      },
+    });
+
+    const result = await service.findOne('eq-1');
+
+    expect(result).toMatchObject({
+      conditionStatus: 'MAINTENANCE_REQUIRED',
+      conditionNote: 'Indikasi korosi housing',
+    });
+  });
+});

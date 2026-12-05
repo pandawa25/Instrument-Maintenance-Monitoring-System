@@ -290,6 +290,57 @@ export class DashboardRepository {
     return new Map(areas.map((a) => [a.id, a]));
   }
 
+  // --- Instrument Readiness Dashboard (GET /dashboard/readiness) ---
+  // Snapshot KONDISI SAAT INI per equipment (bukan agregat historis seperti Health
+  // Index) — lihat deriveReadinessCategory() di DashboardService untuk logika kategorinya.
+
+  async getEquipmentForReadiness() {
+    return this.prisma.equipment.findMany({
+      where: { deletedAt: null },
+      select: {
+        id: true,
+        tagNumber: true,
+        service: true,
+        areaId: true,
+        criticality: true,
+        status: true,
+        conditionStatus: true,
+        conditionNote: true,
+      },
+    });
+  }
+
+  /** ID equipment yang punya Corrective Maintenance masih terbuka (belum Completed/Cancelled). */
+  async getEquipmentIdsWithOpenMaintenance(): Promise<Set<string>> {
+    const rows = await this.prisma.correctiveMaintenance.findMany({
+      where: { deletedAt: null, status: { in: ['OPEN', 'IN_PROGRESS', 'WAITING_MATERIAL'] }, equipmentId: { not: null } },
+      select: { equipmentId: true },
+      distinct: ['equipmentId'],
+    });
+    return new Set(rows.map((r) => r.equipmentId as string));
+  }
+
+  /**
+   * ID equipment yang punya PM Period Execution overdue — status belum selesai
+   * (PENDING/IN_PROGRESS) DAN plannedDate periode-nya sudah lewat hari ini.
+   * Konsisten dengan derivePeriodStatus() (dashboard.service.ts) yang mendefinisikan
+   * OVERDUE sebagai plannedDate < awal hari ini.
+   */
+  async getEquipmentIdsWithOverduePm(): Promise<Set<string>> {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const rows = await this.prisma.pmPeriodExecution.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: ['PENDING', 'IN_PROGRESS'] },
+        pmPeriod: { plannedDate: { lt: startOfToday } },
+      },
+      select: { equipmentId: true },
+      distinct: ['equipmentId'],
+    });
+    return new Set(rows.map((r) => r.equipmentId));
+  }
+
   // --- Dashboard Trend (GET /dashboard/trend) ---
   // Dipakai saat 1 kotak summary di tab Dashboard diklik — masing-masing cuma ambil kolom
   // tanggal (+downtimeHours khusus kpi_downtime_hours) dalam rentang [from, to), lalu

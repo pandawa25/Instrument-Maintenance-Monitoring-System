@@ -12,6 +12,8 @@ function buildRepository(opts: {
   maintenanceCountByArea?: any[];
   pmExecutionCountByArea?: any[];
   pmExecutionDatesLastMonths?: any[];
+  openMaintenanceIds?: Set<string>;
+  overduePmIds?: Set<string>;
 }) {
   return {
     getFailuresInPeriod: jest.fn().mockResolvedValue(opts.failures ?? []),
@@ -30,6 +32,9 @@ function buildRepository(opts: {
     getEquipmentCountByType: jest.fn().mockResolvedValue([]),
     getEquipmentCountByStatus: jest.fn().mockResolvedValue([]),
     getEquipmentCountByCriticality: jest.fn().mockResolvedValue([]),
+    getEquipmentForReadiness: jest.fn().mockResolvedValue(opts.equipmentList ?? []),
+    getEquipmentIdsWithOpenMaintenance: jest.fn().mockResolvedValue(opts.openMaintenanceIds ?? new Set()),
+    getEquipmentIdsWithOverduePm: jest.fn().mockResolvedValue(opts.overduePmIds ?? new Set()),
   };
 }
 
@@ -535,5 +540,147 @@ describe('DashboardService.getCharts — pmCompliance menyertakan bucket inProgr
     const result = await service.getCharts();
 
     expect(result.pmCompliance).toEqual({ completed: 7, inProgress: 3, pendingOnTime: 0, overdue: 0 });
+  });
+});
+
+describe('DashboardService.getReadiness', () => {
+  const AREA_A = { id: 'area-1', areaCode: 'AREA-A', areaName: 'Area A' };
+  const areaLookup = new Map([[AREA_A.id, AREA_A]]);
+
+  function equip(overrides: Partial<Record<string, unknown>> = {}) {
+    return {
+      id: 'eq-1',
+      tagNumber: 'PT-001',
+      service: 'Pressure Transmitter',
+      areaId: AREA_A.id,
+      criticality: 'MEDIUM',
+      status: 'ACTIVE',
+      conditionStatus: 'GOOD',
+      conditionNote: null,
+      ...overrides,
+    };
+  }
+
+  it('Active + GOOD + tidak ada CM/PM overdue -> READY', async () => {
+    const repo = buildRepository({ equipmentList: [equip()], areaLookup });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.summary).toMatchObject({ ready: 1, down: 0, degraded: 0, maintenanceRequired: 0, standby: 0 });
+    expect(result.items).toHaveLength(0); // READY tidak masuk drill-down
+  });
+
+  it('Standby + GOOD -> STANDBY, dikeluarkan dari denominator readinessPercent', async () => {
+    const repo = buildRepository({ equipmentList: [equip({ status: 'STANDBY' })], areaLookup });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.summary.standby).toBe(1);
+    expect(result.summary.readinessPercent).toBeNull(); // denom (ready+mr+degraded+down) = 0
+  });
+
+  it('OUT_OF_SERVICE -> DOWN dengan alasan "Out of Service"', async () => {
+    const repo = buildRepository({ equipmentList: [equip({ status: 'OUT_OF_SERVICE' })], areaLookup });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.items[0]).toMatchObject({ category: 'DOWN', reason: 'Out of Service' });
+  });
+
+  it('Active tapi ada CM terbuka -> DOWN dengan alasan CM', async () => {
+    const repo = buildRepository({
+      equipmentList: [equip()],
+      areaLookup,
+      openMaintenanceIds: new Set(['eq-1']),
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.items[0]).toMatchObject({ category: 'DOWN', reason: 'Ada corrective maintenance terbuka' });
+  });
+
+  it('OUT_OF_SERVICE SEKALIGUS ada CM terbuka -> DOWN dengan alasan gabungan', async () => {
+    const repo = buildRepository({
+      equipmentList: [equip({ status: 'OUT_OF_SERVICE' })],
+      areaLookup,
+      openMaintenanceIds: new Set(['eq-1']),
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.items[0].reason).toBe('Out of Service & ada corrective maintenance terbuka');
+  });
+
+  it('PM overdue (tanpa Down) -> DEGRADED, prioritas di atas conditionStatus', async () => {
+    const repo = buildRepository({
+      equipmentList: [equip({ conditionStatus: 'MAINTENANCE_REQUIRED' })],
+      areaLookup,
+      overduePmIds: new Set(['eq-1']),
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    // PM overdue menang atas conditionStatus != GOOD, sesuai desain prioritas.
+    expect(result.items[0].category).toBe('DEGRADED');
+  });
+
+  it('conditionStatus MAINTENANCE_REQUIRED (tanpa Down/Degraded) -> kategori Maintenance Required, reason pakai conditionNote', async () => {
+    const repo = buildRepository({
+      equipmentList: [equip({ conditionStatus: 'MAINTENANCE_REQUIRED', conditionNote: 'Indikasi korosi housing' })],
+      areaLookup,
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.items[0]).toMatchObject({
+      category: 'MAINTENANCE_REQUIRED',
+      reason: 'Maintenance Required: Indikasi korosi housing',
+    });
+  });
+
+  it('conditionStatus OUT_OF_SPECIFICATION tanpa note -> reason label saja', async () => {
+    const repo = buildRepository({
+      equipmentList: [equip({ conditionStatus: 'OUT_OF_SPECIFICATION' })],
+      areaLookup,
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.items[0]).toMatchObject({ category: 'MAINTENANCE_REQUIRED', reason: 'Out of Specification' });
+  });
+
+  it('byCriticality selalu punya 3 baris (HIGH/MEDIUM/LOW) walau count 0', async () => {
+    const repo = buildRepository({ equipmentList: [equip({ criticality: 'HIGH' })], areaLookup });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.byCriticality.map((c) => c.criticality)).toEqual(['HIGH', 'MEDIUM', 'LOW']);
+    expect(result.byCriticality.find((c) => c.criticality === 'HIGH')?.ready).toBe(1);
+    expect(result.byCriticality.find((c) => c.criticality === 'LOW')?.ready).toBe(0);
+  });
+
+  it('drill-down items diurutkan: Down dulu, baru Degraded/Maintenance Required, lalu by criticality', async () => {
+    const repo = buildRepository({
+      equipmentList: [
+        equip({ id: 'eq-mr', criticality: 'HIGH', conditionStatus: 'MAINTENANCE_REQUIRED' }),
+        equip({ id: 'eq-down-low', criticality: 'LOW', status: 'OUT_OF_SERVICE' }),
+        equip({ id: 'eq-down-high', criticality: 'HIGH', status: 'OUT_OF_SERVICE' }),
+      ],
+      areaLookup,
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.items.map((i) => i.equipmentId)).toEqual(['eq-down-high', 'eq-down-low', 'eq-mr']);
   });
 });
