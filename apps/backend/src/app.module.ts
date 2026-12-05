@@ -26,6 +26,7 @@ import { MaintenanceHistoryModule } from './modules/maintenance-history/maintena
 import { WorkOrdersModule } from './modules/work-orders/work-orders.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { HighlightsModule } from './modules/highlights/highlights.module';
+import { ManualHighlightsModule } from './modules/manual-highlights/manual-highlights.module';
 
 @Module({
   imports: [
@@ -67,6 +68,7 @@ import { HighlightsModule } from './modules/highlights/highlights.module';
     WorkOrdersModule,
     NotificationsModule,
     HighlightsModule,
+    ManualHighlightsModule,
     VendorsModule,
     PmActivityTypesModule,
     PmProgramsModule,

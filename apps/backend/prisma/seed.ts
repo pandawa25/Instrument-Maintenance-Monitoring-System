@@ -15,6 +15,7 @@ const OPERATIONAL_MODULES: PermissionModule[] = [
   PermissionModule.PM_EXECUTION,
   PermissionModule.SPARE_PART,
   PermissionModule.WORK_ORDER,
+  PermissionModule.HIGHLIGHT,
 ];
 
 // Modul yang boleh dilihat (view-only) oleh role View, sesuai permintaan user:
@@ -25,6 +26,7 @@ const VIEW_ROLE_MODULES: PermissionModule[] = [
   PermissionModule.CORRECTIVE_MAINTENANCE,
   PermissionModule.PM_PROGRAM,
   PermissionModule.PM_EXECUTION,
+  PermissionModule.HIGHLIGHT,
 ];
 
 const INSTRUMENT_NAMES: Array<{ code: string; name: string }> = [

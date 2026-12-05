@@ -53,4 +53,23 @@ export class HighlightsRepository {
       },
     });
   }
+
+  // Entry Highlight MANUAL (lihat model ManualHighlight) — BEDA dengan 3 sumber di atas:
+  // tidak ada flag isHighlighted terpisah, "aktif di daftar Highlight" = status belum
+  // selesai/batal. Begitu status jadi COMPLETED/CANCELLED, otomatis hilang dari sini (konsisten
+  // dengan perilaku auto-unhighlight CM/PM/WO saat statusnya Done) — record TETAP ADA (tidak
+  // dihapus), hanya difilter di sini.
+  findHighlightedManual() {
+    return this.prisma.manualHighlight.findMany({
+      where: { deletedAt: null, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        title: true,
+        date: true,
+        status: true,
+        equipment: { select: { tagNumber: true, service: true } },
+      },
+    });
+  }
 }

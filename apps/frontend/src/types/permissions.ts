@@ -10,7 +10,8 @@ export type PermissionModule =
   | 'PM_PROGRAM'
   | 'PM_EXECUTION'
   | 'SPARE_PART'
-  | 'WORK_ORDER';
+  | 'WORK_ORDER'
+  | 'HIGHLIGHT';
 
 export type PermissionAction = 'view' | 'create' | 'edit' | 'delete';
 
@@ -28,4 +29,5 @@ export const PERMISSION_MODULE_LABELS: Record<PermissionModule, string> = {
   PM_EXECUTION: 'Preventive Maintenance (Eksekusi)',
   SPARE_PART: 'Spare Part / Material',
   WORK_ORDER: 'Notification & Work Order',
+  HIGHLIGHT: 'Highlight Pekerjaan (Manual)',
 };

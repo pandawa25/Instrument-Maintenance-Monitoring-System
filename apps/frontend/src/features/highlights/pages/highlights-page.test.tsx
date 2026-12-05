@@ -11,9 +11,17 @@ const fetchHighlightsMock = vi.fn();
 const setMaintenanceHighlightedMock = vi.fn();
 const setPmPeriodExecutionHighlightedMock = vi.fn();
 const setWorkOrderHighlightedMock = vi.fn();
+const updateManualHighlightMock = vi.fn();
+const deleteManualHighlightMock = vi.fn();
+const fetchEquipmentForDropdownMock = vi.fn();
+const fetchManualHighlightByIdMock = vi.fn();
 
 vi.mock('../api/highlights.api', () => ({
   fetchHighlights: (...args: unknown[]) => fetchHighlightsMock(...args),
+  fetchManualHighlightById: (...args: unknown[]) => fetchManualHighlightByIdMock(...args),
+  createManualHighlight: vi.fn(),
+  updateManualHighlight: (...args: unknown[]) => updateManualHighlightMock(...args),
+  deleteManualHighlight: (...args: unknown[]) => deleteManualHighlightMock(...args),
 }));
 vi.mock('@/features/maintenance/api/maintenance.api', () => ({
   setMaintenanceHighlighted: (...args: unknown[]) => setMaintenanceHighlightedMock(...args),
@@ -23,6 +31,9 @@ vi.mock('@/features/pm-programs/api/pm-period-executions.api', () => ({
 }));
 vi.mock('@/features/work-orders/api/work-orders.api', () => ({
   setWorkOrderHighlighted: (...args: unknown[]) => setWorkOrderHighlightedMock(...args),
+}));
+vi.mock('@/features/maintenance/api/equipment-lookup.api', () => ({
+  fetchEquipmentForDropdown: (...args: unknown[]) => fetchEquipmentForDropdownMock(...args),
 }));
 
 const ITEMS: HighlightItem[] = [
@@ -56,6 +67,16 @@ const ITEMS: HighlightItem[] = [
     equipmentTag: 'PT-301',
     equipmentService: null,
   },
+  {
+    id: 'manual-1',
+    type: 'MANUAL',
+    linkTo: '',
+    title: 'Perbaikan panel listrik gudang spare part',
+    date: '2026-11-04T00:00:00.000Z',
+    status: 'OPEN',
+    equipmentTag: null,
+    equipmentService: null,
+  },
 ];
 
 function renderPage() {
@@ -75,6 +96,22 @@ describe('HighlightsPage', () => {
     setMaintenanceHighlightedMock.mockReset();
     setPmPeriodExecutionHighlightedMock.mockReset();
     setWorkOrderHighlightedMock.mockReset();
+    updateManualHighlightMock.mockReset();
+    deleteManualHighlightMock.mockReset();
+    fetchEquipmentForDropdownMock.mockReset().mockResolvedValue([]);
+    fetchManualHighlightByIdMock.mockReset().mockResolvedValue({
+      id: 'manual-1',
+      title: 'Perbaikan panel listrik gudang spare part',
+      description: null,
+      date: '2026-11-04',
+      status: 'OPEN',
+      equipmentId: null,
+      equipment: null,
+      createdById: 'u-1',
+      createdBy: { id: 'u-1', fullName: 'Admin' },
+      createdAt: '2026-11-04T00:00:00.000Z',
+      updatedAt: '2026-11-04T00:00:00.000Z',
+    });
     // Admin — semua hak edit true, supaya tombol unhighlight aktif di semua baris.
     useAuthStore.setState({
       user: {
@@ -87,6 +124,7 @@ describe('HighlightsPage', () => {
           CORRECTIVE_MAINTENANCE: { view: true, create: true, edit: true, delete: true },
           PM_EXECUTION: { view: true, create: true, edit: true, delete: true },
           WORK_ORDER: { view: true, create: true, edit: true, delete: true },
+          HIGHLIGHT: { view: true, create: true, edit: true, delete: true },
         } as any,
       },
       isAuthenticated: true,
@@ -148,5 +186,65 @@ describe('HighlightsPage', () => {
 
     await user.click(await screen.findByText('400001 — Ganti seal'));
     expect(setWorkOrderHighlightedMock).not.toHaveBeenCalled();
+  });
+
+  it('klik baris MANUAL membuka dialog edit (bukan navigate ke modul lain)', async () => {
+    fetchHighlightsMock.mockResolvedValue(ITEMS);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByText('Perbaikan panel listrik gudang spare part'));
+    expect(await screen.findByText('Edit Highlight Manual')).toBeInTheDocument();
+  });
+
+  it('klik bintang pada baris MANUAL lalu konfirmasi menandai status COMPLETED (bukan mutasi CM/PM/WO)', async () => {
+    fetchHighlightsMock.mockResolvedValue(ITEMS);
+    updateManualHighlightMock.mockResolvedValue({ id: 'manual-1', status: 'COMPLETED' });
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByText('Perbaikan panel listrik gudang spare part');
+    const toggleButtons = screen.getAllByRole('button', { name: 'Batalkan highlight' });
+    await user.click(toggleButtons[toggleButtons.length - 1]); // baris terakhir = MANUAL
+
+    await user.click(await screen.findByRole('button', { name: 'Ya, Batalkan' }));
+
+    await waitFor(() =>
+      expect(updateManualHighlightMock).toHaveBeenCalledWith('manual-1', { status: 'COMPLETED' }),
+    );
+    expect(setMaintenanceHighlightedMock).not.toHaveBeenCalled();
+    expect(setPmPeriodExecutionHighlightedMock).not.toHaveBeenCalled();
+    expect(setWorkOrderHighlightedMock).not.toHaveBeenCalled();
+  });
+
+  it('tombol "Tambah Manual" tampil untuk user dengan permission create HIGHLIGHT', async () => {
+    fetchHighlightsMock.mockResolvedValue([]);
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: /tambah manual/i })).toBeInTheDocument();
+  });
+
+  it('tombol "Tambah Manual" tersembunyi untuk user tanpa permission create HIGHLIGHT', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 'u-2',
+        email: 'view@example.com',
+        fullName: 'Viewer',
+        role: 'View',
+        roleId: 'r-2',
+        permissions: {
+          CORRECTIVE_MAINTENANCE: { view: true, create: false, edit: false, delete: false },
+          PM_EXECUTION: { view: true, create: false, edit: false, delete: false },
+          WORK_ORDER: { view: true, create: false, edit: false, delete: false },
+          HIGHLIGHT: { view: true, create: false, edit: false, delete: false },
+        } as any,
+      },
+      isAuthenticated: true,
+    });
+    fetchHighlightsMock.mockResolvedValue([]);
+    renderPage();
+
+    await screen.findByText(/belum ada pekerjaan yang di-highlight/i);
+    expect(screen.queryByRole('button', { name: /tambah manual/i })).not.toBeInTheDocument();
   });
 });

@@ -29,6 +29,7 @@ enum PermissionModule {
   PM_EXECUTION
   SPARE_PART
   WORK_ORDER // Modul Notification & Work Order (link ERP, lihat model Notification/WorkOrder) — 1 modul, mencakup keduanya
+  HIGHLIGHT // Entry manual di halaman Highlight Pekerjaan (lihat model ManualHighlight) — TIDAK mengatur akses ke highlight CM/PM/WO yang sudah ada (itu ikut permission modul asalnya masing-masing, lihat HighlightsService)
 }
 
 // Diturunkan dari TOKEN PERTAMA kolom "System status" ERP (SAP PM) saat import — terverifikasi
@@ -254,6 +255,7 @@ model User {
   maintenanceAsAdditionalTech CorrectiveMaintenanceTechnician[]
   bulkOperationsCreated  EquipmentBulkOperation[] @relation("BulkOperationCreatedBy")
   bulkOperationsReverted EquipmentBulkOperation[] @relation("BulkOperationRevertedBy")
+  manualHighlightsCreated ManualHighlight[] @relation("CreatedByManualHighlight")
 
   @@index([roleId])
   @@map("users")
@@ -351,6 +353,9 @@ model Equipment {
   // equipmentTagRaw di model WorkOrder).
   notifications  Notification[]
   workOrders     WorkOrder[]
+  // Entry Highlight manual (opsional) yang menunjuk ke equipment ini — lihat model
+  // ManualHighlight. Nullable di sisi sana (entry manual tidak wajib pilih equipment).
+  manualHighlights ManualHighlight[]
 
   @@index([areaId])
   @@index([instrumentNameId])
@@ -742,6 +747,49 @@ model CorrectiveMaintenanceTechnician {
   @@unique([correctiveMaintenanceId, userId])
   @@index([userId])
   @@map("corrective_maintenance_technicians")
+}
+
+// Status untuk entry Highlight manual (lihat model ManualHighlight) — SENGAJA reuse 4 nilai
+// yang sama persis dengan MaintenanceStatus (OPEN/IN_PROGRESS/COMPLETED/CANCELLED) supaya bisa
+// pakai StatusBadge yang sama di frontend tanpa styling baru. TIDAK pakai enum MaintenanceStatus
+// langsung karena entry manual tidak punya konsep WAITING_MATERIAL (itu spesifik CM).
+enum ManualHighlightStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+// Entry Highlight MANUAL — mengakomodasi pekerjaan yang ingin ditandai sebagai highlight tapi
+// BUKAN berasal dari 3 sumber otomatis (CorrectiveMaintenance.isHighlighted,
+// PmPeriodExecution.isHighlighted, WorkOrder.isHighlighted — toggle bintang di modul masing-
+// masing). Lihat HighlightsService yang menggabungkan ke-4 sumber ini jadi satu list di
+// GET /highlights. BEDA dengan ke-3 sumber lain: entry di sini TIDAK mengacu ke record lain,
+// jadi "hilang dari Highlight" berarti DIHAPUS (bukan di-set flag isHighlighted=false) —
+// tidak ada data asal yang perlu dipertahankan.
+model ManualHighlight {
+  id          String                @id @default(uuid()) @db.Uuid
+  title       String                @db.VarChar(255)
+  description String?               @db.VarChar(1000)
+  // Tanggal pekerjaan — opsional, beda dengan maintenanceDate di CorrectiveMaintenance yang
+  // wajib (entry manual bisa untuk rencana/catatan tanpa tanggal pasti).
+  date        DateTime?             @db.Date
+  status      ManualHighlightStatus @default(OPEN)
+  // Opsional — entry manual tidak wajib terkait ke 1 equipment tertentu (mis. pekerjaan lintas
+  // area, atau non-equipment seperti perbaikan sistem/infrastruktur umum).
+  equipmentId String?               @map("equipment_id") @db.Uuid
+  createdById String                @map("created_by_id") @db.Uuid
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+  deletedAt   DateTime?             @map("deleted_at")
+
+  equipment Equipment? @relation(fields: [equipmentId], references: [id])
+  createdBy User       @relation("CreatedByManualHighlight", fields: [createdById], references: [id])
+
+  @@index([equipmentId])
+  @@index([status])
+  @@index([createdById])
+  @@map("manual_highlights")
 }
 
 // ===== Bulk Import (mulai dari Module Equipment; entityType siap dipakai modul lain nanti) =====

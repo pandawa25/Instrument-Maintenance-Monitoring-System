@@ -4,12 +4,14 @@ import { HighlightsRepository } from './highlights.repository';
 import { PermissionsService } from '../permissions/permissions.service';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 
-export type HighlightType = 'CORRECTIVE_MAINTENANCE' | 'PM_EXECUTION' | 'WORK_ORDER';
+export type HighlightType = 'CORRECTIVE_MAINTENANCE' | 'PM_EXECUTION' | 'WORK_ORDER' | 'MANUAL';
 
 export interface HighlightItem {
   id: string;
   type: HighlightType;
-  // Dipakai FE untuk link "Buka detail" ke halaman asli masing-masing modul.
+  // Dipakai FE untuk link "Buka detail" ke halaman asli masing-masing modul. KOSONG untuk
+  // type MANUAL — tidak ada halaman/modul asal, FE membuka dialog edit inline (lihat
+  // highlights-page.tsx) alih-alih navigate().
   linkTo: string;
   title: string;
   date: string | null;
@@ -32,16 +34,18 @@ export class HighlightsService {
   ) {}
 
   async findAll(user: AuthenticatedUser): Promise<HighlightItem[]> {
-    const [canViewCm, canViewPm, canViewWo] = await Promise.all([
+    const [canViewCm, canViewPm, canViewWo, canViewManual] = await Promise.all([
       this.permissionsService.hasPermission(user, PermissionModule.CORRECTIVE_MAINTENANCE, 'view'),
       this.permissionsService.hasPermission(user, PermissionModule.PM_EXECUTION, 'view'),
       this.permissionsService.hasPermission(user, PermissionModule.WORK_ORDER, 'view'),
+      this.permissionsService.hasPermission(user, PermissionModule.HIGHLIGHT, 'view'),
     ]);
 
-    const [cmRows, pmRows, woRows] = await Promise.all([
+    const [cmRows, pmRows, woRows, manualRows] = await Promise.all([
       canViewCm ? this.repository.findHighlightedCm() : Promise.resolve([]),
       canViewPm ? this.repository.findHighlightedPmExecution() : Promise.resolve([]),
       canViewWo ? this.repository.findHighlightedWorkOrder() : Promise.resolve([]),
+      canViewManual ? this.repository.findHighlightedManual() : Promise.resolve([]),
     ]);
 
     const items: HighlightItem[] = [
@@ -79,6 +83,17 @@ export class HighlightsService {
         title: `${row.orderNo} — ${row.description}`,
         date: row.basicStartDate ? row.basicStartDate.toISOString() : null,
         status: row.lifecycleStage,
+        equipmentTag: row.equipment?.tagNumber ?? null,
+        equipmentService: row.equipment?.service ?? null,
+      })),
+      ...manualRows.map((row): HighlightItem => ({
+        id: row.id,
+        type: 'MANUAL',
+        // Tidak ada halaman/modul asal — FE membuka dialog edit inline, bukan navigate().
+        linkTo: '',
+        title: row.title,
+        date: row.date ? row.date.toISOString() : null,
+        status: row.status,
         equipmentTag: row.equipment?.tagNumber ?? null,
         equipmentService: row.equipment?.service ?? null,
       })),
