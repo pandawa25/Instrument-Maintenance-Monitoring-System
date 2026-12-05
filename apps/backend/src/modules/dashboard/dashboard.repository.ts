@@ -302,12 +302,22 @@ export class DashboardRepository {
         tagNumber: true,
         service: true,
         areaId: true,
+        instrumentNameId: true,
         criticality: true,
         status: true,
         conditionStatus: true,
         conditionNote: true,
       },
     });
+  }
+
+  /** Dipakai readiness by instrument type (Flow Transmitter, Level Transmitter, dst) — mirror getAreaLookup(). */
+  async getInstrumentNameLookup() {
+    const rows = await this.prisma.instrumentName.findMany({
+      where: { deletedAt: null },
+      select: { id: true, code: true, name: true },
+    });
+    return new Map(rows.map((r) => [r.id, r]));
   }
 
   /** ID equipment yang punya Corrective Maintenance masih terbuka (belum Completed/Cancelled). */

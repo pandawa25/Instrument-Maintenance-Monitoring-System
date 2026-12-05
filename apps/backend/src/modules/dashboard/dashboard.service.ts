@@ -624,22 +624,17 @@ export class DashboardService {
   }
 
   async getReadiness() {
-    const [equipmentList, openMaintenanceIds, overduePmIds, areaLookup] = await Promise.all([
+    const [equipmentList, openMaintenanceIds, overduePmIds, areaLookup, instrumentNameLookup] = await Promise.all([
       this.repository.getEquipmentForReadiness(),
       this.repository.getEquipmentIdsWithOpenMaintenance(),
       this.repository.getEquipmentIdsWithOverduePm(),
       this.repository.getAreaLookup(),
+      this.repository.getInstrumentNameLookup(),
     ]);
 
     const overallCounts = emptyReadinessCounts();
-    // Pre-seed HIGH/MEDIUM/LOW supaya ketiganya selalu tampil di dashboard walau count-nya 0
-    // (mis. kalau tidak ada equipment LOW criticality yang Down, barisnya tetap muncul dgn 0).
-    const byCriticalityAcc = new Map<Criticality, ReadinessCounts>([
-      ['HIGH', emptyReadinessCounts()],
-      ['MEDIUM', emptyReadinessCounts()],
-      ['LOW', emptyReadinessCounts()],
-    ]);
     const byAreaAcc = new Map<string, { areaCode: string; areaName: string; counts: ReadinessCounts }>();
+    const byInstrumentTypeAcc = new Map<string, { code: string; name: string; counts: ReadinessCounts }>();
 
     const items: ReadinessItem[] = (equipmentList as any[]).map((eq) => {
       const hasOpenMaintenance = openMaintenanceIds.has(eq.id);
@@ -648,9 +643,11 @@ export class DashboardService {
       const area = areaLookup.get(eq.areaId);
       const areaCode = area?.areaCode ?? '-';
       const areaName = area?.areaName ?? '-';
+      const instrumentName = instrumentNameLookup.get(eq.instrumentNameId);
+      const instrumentTypeCode = instrumentName?.code ?? '-';
+      const instrumentTypeName = instrumentName?.name ?? '-';
 
       bumpReadinessCount(overallCounts, category);
-      bumpReadinessCount(byCriticalityAcc.get(eq.criticality as Criticality) as ReadinessCounts, category);
 
       let areaAcc = byAreaAcc.get(eq.areaId);
       if (!areaAcc) {
@@ -658,6 +655,13 @@ export class DashboardService {
         byAreaAcc.set(eq.areaId, areaAcc);
       }
       bumpReadinessCount(areaAcc.counts, category);
+
+      let instrumentTypeAcc = byInstrumentTypeAcc.get(eq.instrumentNameId);
+      if (!instrumentTypeAcc) {
+        instrumentTypeAcc = { code: instrumentTypeCode, name: instrumentTypeName, counts: emptyReadinessCounts() };
+        byInstrumentTypeAcc.set(eq.instrumentNameId, instrumentTypeAcc);
+      }
+      bumpReadinessCount(instrumentTypeAcc.counts, category);
 
       return {
         equipmentId: eq.id as string,
@@ -681,17 +685,20 @@ export class DashboardService {
         return CRITICALITY_RANK[a.criticality] - CRITICALITY_RANK[b.criticality];
       });
 
+    // Worst-readiness-first: null (tidak ada equipment non-standby) ditaruh paling akhir.
+    const byReadinessPercentAsc = (a: { readinessPercent: number | null }, b: { readinessPercent: number | null }) => {
+      if (a.readinessPercent === null && b.readinessPercent === null) return 0;
+      if (a.readinessPercent === null) return 1;
+      if (b.readinessPercent === null) return -1;
+      return a.readinessPercent - b.readinessPercent;
+    };
+
     return {
       summary: {
         totalEquipment: items.length,
         readinessPercent: readinessPercent(overallCounts),
         ...overallCounts,
       },
-      byCriticality: (['HIGH', 'MEDIUM', 'LOW'] as const).map((criticality) => ({
-        criticality,
-        readinessPercent: readinessPercent(byCriticalityAcc.get(criticality) as ReadinessCounts),
-        ...(byCriticalityAcc.get(criticality) as ReadinessCounts),
-      })),
       byArea: Array.from(byAreaAcc.values())
         .map((acc) => ({
           areaCode: acc.areaCode,
@@ -699,7 +706,15 @@ export class DashboardService {
           readinessPercent: readinessPercent(acc.counts),
           ...acc.counts,
         }))
-        .sort((a, b) => a.areaCode.localeCompare(b.areaCode)),
+        .sort(byReadinessPercentAsc),
+      byInstrumentType: Array.from(byInstrumentTypeAcc.values())
+        .map((acc) => ({
+          code: acc.code,
+          name: acc.name,
+          readinessPercent: readinessPercent(acc.counts),
+          ...acc.counts,
+        }))
+        .sort(byReadinessPercentAsc),
       items: nonReadyItems,
     };
   }

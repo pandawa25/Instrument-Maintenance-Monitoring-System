@@ -20,10 +20,29 @@ function buildRepository() {
     equipment: {
       findMany: jest.fn().mockResolvedValue([]),
     },
+    instrumentName: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
   };
   const repository = new DashboardRepository(prisma as any);
   return { repository, prisma };
 }
+
+describe('DashboardRepository.getInstrumentNameLookup', () => {
+  it('mengembalikan Map dari id -> {id, code, name}, hanya yang belum deleted', async () => {
+    const { repository, prisma } = buildRepository();
+    (prisma.instrumentName.findMany as jest.Mock).mockResolvedValue([
+      { id: 'itype-flow', code: 'FT', name: 'Flow Transmitter' },
+    ]);
+
+    const lookup = await repository.getInstrumentNameLookup();
+
+    expect(prisma.instrumentName.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { deletedAt: null } }),
+    );
+    expect(lookup.get('itype-flow')).toEqual({ id: 'itype-flow', code: 'FT', name: 'Flow Transmitter' });
+  });
+});
 
 describe('DashboardRepository.getPmComplianceCounts', () => {
   it('menghitung completed & inProgress terpisah, CANCELLED tidak masuk query manapun', async () => {

@@ -180,14 +180,15 @@ export interface ReadinessSummary extends ReadinessCounts {
   readinessPercent: number | null;
 }
 
-export interface ReadinessByCriticality extends ReadinessCounts {
-  criticality: 'HIGH' | 'MEDIUM' | 'LOW';
-  readinessPercent: number | null;
-}
-
 export interface ReadinessByArea extends ReadinessCounts {
   areaCode: string;
   areaName: string;
+  readinessPercent: number | null;
+}
+
+export interface ReadinessByInstrumentType extends ReadinessCounts {
+  code: string;
+  name: string;
   readinessPercent: number | null;
 }
 
@@ -206,8 +207,8 @@ export interface ReadinessItem {
 
 export interface DashboardReadiness {
   summary: ReadinessSummary;
-  byCriticality: ReadinessByCriticality[];
   byArea: ReadinessByArea[];
+  byInstrumentType: ReadinessByInstrumentType[];
   items: ReadinessItem[];
 }
 

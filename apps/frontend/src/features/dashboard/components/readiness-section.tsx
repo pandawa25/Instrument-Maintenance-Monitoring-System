@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { useDashboardReadiness } from '../hooks/use-dashboard';
-import type { ReadinessCategory, ReadinessCounts } from '../types/dashboard.types';
+import type { ReadinessByArea, ReadinessByInstrumentType, ReadinessCategory, ReadinessCounts } from '../types/dashboard.types';
 import { dataRowProps } from '@/components/shared/data-row';
+import { useChartColors } from '../hooks/use-chart-colors';
 
 const SUMMARY_ORDER: { key: keyof ReadinessCounts; label: string; category: ReadinessCategory }[] = [
   { key: 'ready', label: 'Ready', category: 'READY' },
@@ -21,6 +23,100 @@ function zeroCounts(): ReadinessCounts {
 
 function fmtPercent(value: number | null): string {
   return value === null ? '—' : `${value}%`;
+}
+
+function ChartSkeleton() {
+  return <div className="h-[260px] w-full animate-pulse rounded-lg bg-surface-2" />;
+}
+
+function ChartEmptyState() {
+  return <div className="flex h-[260px] items-center justify-center text-sm text-text-muted">Belum ada data.</div>;
+}
+
+// Readiness % per bar diwarnai sesuai ambang — hijau (ready), amber (perlu perhatian),
+// merah (banyak Down/Degraded) — supaya area/tipe instrument yang bermasalah langsung
+// kelihatan tanpa harus baca angka satu-satu.
+function readinessColor(colors: ReturnType<typeof useChartColors>, percent: number | null): string {
+  if (percent === null) return colors['text-muted'];
+  if (percent >= 90) return colors.success;
+  if (percent >= 70) return colors.warning;
+  return colors.danger;
+}
+
+function ReadinessByAreaChart({ data, isLoading }: { data?: ReadinessByArea[]; isLoading: boolean }) {
+  const colors = useChartColors();
+  const chartData = (data ?? []).map((d) => ({ ...d, label: d.areaCode, percent: d.readinessPercent ?? 0 }));
+  const height = Math.max(180, chartData.length * 32);
+
+  return (
+    <Card>
+      <div className="border-b border-border px-4 py-3">
+        <h4 className="text-sm font-semibold text-text">Readiness by Area</h4>
+      </div>
+      <div className="p-4">
+        {isLoading ? (
+          <ChartSkeleton />
+        ) : chartData.length === 0 ? (
+          <ChartEmptyState />
+        ) : (
+          <ResponsiveContainer width="100%" height={height}>
+            <BarChart data={chartData} layout="vertical" margin={{ left: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={colors.border} horizontal={false} />
+              <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={false} tickLine={false} />
+              <YAxis type="category" dataKey="label" tick={{ fontSize: 12, fill: colors.text }} axisLine={false} tickLine={false} width={70} />
+              <Tooltip
+                contentStyle={{ borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 12, background: 'hsl(var(--surface))', color: 'hsl(var(--text))' }}
+                formatter={(_value: number, _name, item) => [fmtPercent(item.payload.readinessPercent), item.payload.areaName]}
+              />
+              <Bar dataKey="percent" radius={[0, 4, 4, 0]} maxBarSize={18}>
+                {chartData.map((d, index) => (
+                  <Cell key={index} fill={readinessColor(colors, d.readinessPercent)} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function ReadinessByInstrumentTypeChart({ data, isLoading }: { data?: ReadinessByInstrumentType[]; isLoading: boolean }) {
+  const colors = useChartColors();
+  const chartData = (data ?? []).map((d) => ({ ...d, label: d.code, percent: d.readinessPercent ?? 0 }));
+  const height = Math.max(180, chartData.length * 32);
+
+  return (
+    <Card>
+      <div className="border-b border-border px-4 py-3">
+        <h4 className="text-sm font-semibold text-text">Readiness by Equipment (Instrument Type)</h4>
+      </div>
+      <div className="p-4">
+        {isLoading ? (
+          <ChartSkeleton />
+        ) : chartData.length === 0 ? (
+          <ChartEmptyState />
+        ) : (
+          <ResponsiveContainer width="100%" height={height}>
+            <BarChart data={chartData} layout="vertical" margin={{ left: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={colors.border} horizontal={false} />
+              <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={false} tickLine={false} />
+              <YAxis type="category" dataKey="label" tick={{ fontSize: 12, fill: colors.text }} axisLine={false} tickLine={false} width={70} />
+              <Tooltip
+                contentStyle={{ borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 12, background: 'hsl(var(--surface))', color: 'hsl(var(--text))' }}
+                formatter={(_value: number, _name, item) => [fmtPercent(item.payload.readinessPercent), item.payload.name]}
+              />
+              <Bar dataKey="percent" radius={[0, 4, 4, 0]} maxBarSize={18}>
+                {chartData.map((d, index) => (
+                  <Cell key={index} fill={readinessColor(colors, d.readinessPercent)} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        )}
+      </div>
+    </Card>
+  );
 }
 
 // Instrument Readiness Dashboard — snapshot kondisi SAAT INI per equipment (beda dari
@@ -72,63 +168,8 @@ export function ReadinessSection() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card>
-          <div className="border-b border-border px-4 py-3">
-            <h4 className="text-sm font-semibold text-text">Readiness by Criticality</h4>
-          </div>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-text-muted">
-                <th className="px-4 py-2 font-medium">Criticality</th>
-                <th className="px-4 py-2 font-medium">Ready</th>
-                <th className="px-4 py-2 font-medium">Perlu Perhatian</th>
-                <th className="px-4 py-2 font-medium">Down</th>
-                <th className="px-4 py-2 font-medium">Readiness</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data?.byCriticality ?? []).map((row) => (
-                <tr key={row.criticality} className="border-b border-border last:border-0">
-                  <td className="px-4 py-2">
-                    <StatusBadge value={row.criticality} />
-                  </td>
-                  <td className="px-4 py-2 text-text-muted">{row.ready}</td>
-                  <td className="px-4 py-2 text-text-muted">{row.maintenanceRequired + row.degraded}</td>
-                  <td className="px-4 py-2 text-text-muted">{row.down}</td>
-                  <td className="px-4 py-2 font-medium text-text">{fmtPercent(row.readinessPercent)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-
-        <Card>
-          <div className="border-b border-border px-4 py-3">
-            <h4 className="text-sm font-semibold text-text">Readiness by Area</h4>
-          </div>
-          <div className="max-h-64 overflow-y-auto">
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-surface-2">
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-text-muted">
-                  <th className="px-4 py-2 font-medium">Area</th>
-                  <th className="px-4 py-2 font-medium">Down</th>
-                  <th className="px-4 py-2 font-medium">Readiness</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(data?.byArea ?? []).map((row) => (
-                  <tr key={row.areaCode} className="border-b border-border last:border-0">
-                    <td className="px-4 py-2 font-mono text-xs text-text">
-                      {row.areaCode} <span className="font-sans text-text-muted">— {row.areaName}</span>
-                    </td>
-                    <td className="px-4 py-2 text-text-muted">{row.down}</td>
-                    <td className="px-4 py-2 font-medium text-text">{fmtPercent(row.readinessPercent)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+        <ReadinessByAreaChart data={data?.byArea} isLoading={isLoading} />
+        <ReadinessByInstrumentTypeChart data={data?.byInstrumentType} isLoading={isLoading} />
       </div>
 
       <Card>

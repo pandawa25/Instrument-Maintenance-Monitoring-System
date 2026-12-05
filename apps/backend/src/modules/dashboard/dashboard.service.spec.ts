@@ -14,11 +14,13 @@ function buildRepository(opts: {
   pmExecutionDatesLastMonths?: any[];
   openMaintenanceIds?: Set<string>;
   overduePmIds?: Set<string>;
+  instrumentNameLookup?: Map<string, { id: string; code: string; name: string }>;
 }) {
   return {
     getFailuresInPeriod: jest.fn().mockResolvedValue(opts.failures ?? []),
     getPmExecutionsInPeriod: jest.fn().mockResolvedValue(opts.pmExecutions ?? []),
     getAreaLookup: jest.fn().mockResolvedValue(opts.areaLookup ?? new Map()),
+    getInstrumentNameLookup: jest.fn().mockResolvedValue(opts.instrumentNameLookup ?? new Map()),
     getActiveEquipmentForHealthIndex: jest.fn().mockResolvedValue(opts.equipmentList ?? []),
     getMaintenanceDatesInRange: jest.fn().mockResolvedValue(opts.maintenanceDatesInRange ?? []),
     getPmExecutionDatesInRange: jest.fn().mockResolvedValue(opts.pmExecutionDatesInRange ?? []),
@@ -546,6 +548,12 @@ describe('DashboardService.getCharts — pmCompliance menyertakan bucket inProgr
 describe('DashboardService.getReadiness', () => {
   const AREA_A = { id: 'area-1', areaCode: 'AREA-A', areaName: 'Area A' };
   const areaLookup = new Map([[AREA_A.id, AREA_A]]);
+  const ITYPE_FLOW = { id: 'itype-flow', code: 'FT', name: 'Flow Transmitter' };
+  const ITYPE_LEVEL = { id: 'itype-level', code: 'LT', name: 'Level Transmitter' };
+  const instrumentNameLookup = new Map([
+    [ITYPE_FLOW.id, ITYPE_FLOW],
+    [ITYPE_LEVEL.id, ITYPE_LEVEL],
+  ]);
 
   function equip(overrides: Partial<Record<string, unknown>> = {}) {
     return {
@@ -553,6 +561,7 @@ describe('DashboardService.getReadiness', () => {
       tagNumber: 'PT-001',
       service: 'Pressure Transmitter',
       areaId: AREA_A.id,
+      instrumentNameId: ITYPE_FLOW.id,
       criticality: 'MEDIUM',
       status: 'ACTIVE',
       conditionStatus: 'GOOD',
@@ -562,7 +571,7 @@ describe('DashboardService.getReadiness', () => {
   }
 
   it('Active + GOOD + tidak ada CM/PM overdue -> READY', async () => {
-    const repo = buildRepository({ equipmentList: [equip()], areaLookup });
+    const repo = buildRepository({ equipmentList: [equip()], areaLookup, instrumentNameLookup });
     const service = new DashboardService(repo as any);
 
     const result = await service.getReadiness();
@@ -657,15 +666,46 @@ describe('DashboardService.getReadiness', () => {
     expect(result.items[0]).toMatchObject({ category: 'MAINTENANCE_REQUIRED', reason: 'Out of Specification' });
   });
 
-  it('byCriticality selalu punya 3 baris (HIGH/MEDIUM/LOW) walau count 0', async () => {
-    const repo = buildRepository({ equipmentList: [equip({ criticality: 'HIGH' })], areaLookup });
+  it('byInstrumentType dikelompokkan per master Instrument Name, bukan per equipment', async () => {
+    const repo = buildRepository({
+      equipmentList: [
+        equip({ id: 'eq-flow-1', instrumentNameId: ITYPE_FLOW.id, status: 'OUT_OF_SERVICE' }), // DOWN
+        equip({ id: 'eq-flow-2', instrumentNameId: ITYPE_FLOW.id }), // READY
+        equip({ id: 'eq-level-1', instrumentNameId: ITYPE_LEVEL.id }), // READY
+      ],
+      areaLookup,
+      instrumentNameLookup,
+    });
     const service = new DashboardService(repo as any);
 
     const result = await service.getReadiness();
 
-    expect(result.byCriticality.map((c) => c.criticality)).toEqual(['HIGH', 'MEDIUM', 'LOW']);
-    expect(result.byCriticality.find((c) => c.criticality === 'HIGH')?.ready).toBe(1);
-    expect(result.byCriticality.find((c) => c.criticality === 'LOW')?.ready).toBe(0);
+    const flow = result.byInstrumentType.find((t) => t.code === 'FT');
+    const level = result.byInstrumentType.find((t) => t.code === 'LT');
+    expect(flow).toMatchObject({ name: 'Flow Transmitter', ready: 1, down: 1, readinessPercent: 50 });
+    expect(level).toMatchObject({ name: 'Level Transmitter', ready: 1, down: 0, readinessPercent: 100 });
+  });
+
+  it('byInstrumentType & byArea diurutkan readinessPercent ascending (paling buruk duluan)', async () => {
+    const AREA_B = { id: 'area-2', areaCode: 'AREA-B', areaName: 'Area B' };
+    const repo = buildRepository({
+      equipmentList: [
+        equip({ id: 'eq-a-down', areaId: AREA_A.id, instrumentNameId: ITYPE_FLOW.id, status: 'OUT_OF_SERVICE' }),
+        equip({ id: 'eq-b-ready', areaId: AREA_B.id, instrumentNameId: ITYPE_LEVEL.id }),
+      ],
+      areaLookup: new Map([
+        [AREA_A.id, AREA_A],
+        [AREA_B.id, AREA_B],
+      ]),
+      instrumentNameLookup,
+    });
+    const service = new DashboardService(repo as any);
+
+    const result = await service.getReadiness();
+
+    expect(result.byArea.map((a) => a.areaCode)).toEqual(['AREA-A', 'AREA-B']);
+    expect(result.byInstrumentType.map((t) => t.code)).toEqual(['FT', 'LT']);
+    expect((result as any).byCriticality).toBeUndefined();
   });
 
   it('drill-down items diurutkan: Down dulu, baru Degraded/Maintenance Required, lalu by criticality', async () => {
@@ -676,6 +716,7 @@ describe('DashboardService.getReadiness', () => {
         equip({ id: 'eq-down-high', criticality: 'HIGH', status: 'OUT_OF_SERVICE' }),
       ],
       areaLookup,
+      instrumentNameLookup,
     });
     const service = new DashboardService(repo as any);
 

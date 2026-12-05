@@ -7,12 +7,11 @@ import type { DashboardReadiness } from '../types/dashboard.types';
 
 const READINESS: DashboardReadiness = {
   summary: { totalEquipment: 10, readinessPercent: 70, ready: 7, maintenanceRequired: 1, degraded: 1, down: 1, standby: 0 },
-  byCriticality: [
-    { criticality: 'HIGH', readinessPercent: 50, ready: 1, maintenanceRequired: 0, degraded: 0, down: 1, standby: 0 },
-    { criticality: 'MEDIUM', readinessPercent: 100, ready: 6, maintenanceRequired: 0, degraded: 0, down: 0, standby: 0 },
-    { criticality: 'LOW', readinessPercent: null, ready: 0, maintenanceRequired: 0, degraded: 0, down: 0, standby: 0 },
-  ],
   byArea: [{ areaCode: 'AREA-A', areaName: 'Area A', readinessPercent: 50, ready: 1, maintenanceRequired: 0, degraded: 0, down: 1, standby: 0 }],
+  byInstrumentType: [
+    { code: 'FT', name: 'Flow Transmitter', readinessPercent: 90, ready: 9, maintenanceRequired: 1, degraded: 0, down: 0, standby: 0 },
+    { code: 'LT', name: 'Level Transmitter', readinessPercent: 100, ready: 5, maintenanceRequired: 0, degraded: 0, down: 0, standby: 0 },
+  ],
   items: [
     {
       equipmentId: 'eq-down',
@@ -83,13 +82,12 @@ describe('ReadinessSection', () => {
     expect(screen.getByText(/TT-002/)).toBeInTheDocument();
   });
 
-  it('byCriticality tetap menampilkan LOW walau readinessPercent null', () => {
+  it('menampilkan section Readiness by Area dan Readiness by Equipment (Instrument Type)', () => {
     useDashboardReadinessMock.mockReturnValue({ data: READINESS, isLoading: false });
     renderSection();
 
-    const rows = screen.getAllByRole('row');
-    const lowRow = rows.find((r) => r.textContent?.includes('LOW'));
-    expect(lowRow?.textContent).toContain('—');
+    expect(screen.getByText('Readiness by Area')).toBeInTheDocument();
+    expect(screen.getByText('Readiness by Equipment (Instrument Type)')).toBeInTheDocument();
   });
 
   it('state kosong: semua Ready -> pesan "tidak ada yang perlu perhatian"', () => {
