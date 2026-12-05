@@ -46,7 +46,6 @@ function readinessColor(colors: ReturnType<typeof useChartColors>, percent: numb
 function ReadinessByAreaChart({ data, isLoading }: { data?: ReadinessByArea[]; isLoading: boolean }) {
   const colors = useChartColors();
   const chartData = (data ?? []).map((d) => ({ ...d, label: d.areaCode, percent: d.readinessPercent ?? 0 }));
-  const height = Math.max(180, chartData.length * 32);
 
   return (
     <Card>
@@ -59,16 +58,16 @@ function ReadinessByAreaChart({ data, isLoading }: { data?: ReadinessByArea[]; i
         ) : chartData.length === 0 ? (
           <ChartEmptyState />
         ) : (
-          <ResponsiveContainer width="100%" height={height}>
-            <BarChart data={chartData} layout="vertical" margin={{ left: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={colors.border} horizontal={false} />
-              <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={false} tickLine={false} />
-              <YAxis type="category" dataKey="label" tick={{ fontSize: 12, fill: colors.text }} axisLine={false} tickLine={false} width={70} />
+          <ResponsiveContainer width="100%" height={280}>
+            <BarChart data={chartData} margin={{ top: 8, bottom: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={colors.border} vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 12, fill: colors.text }} axisLine={false} tickLine={false} />
+              <YAxis type="number" domain={[0, 100]} tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={false} tickLine={false} />
               <Tooltip
                 contentStyle={{ borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 12, background: 'hsl(var(--surface))', color: 'hsl(var(--text))' }}
                 formatter={(_value: number, _name, item) => [fmtPercent(item.payload.readinessPercent), item.payload.areaName]}
               />
-              <Bar dataKey="percent" radius={[0, 4, 4, 0]} maxBarSize={18}>
+              <Bar dataKey="percent" radius={[4, 4, 0, 0]} maxBarSize={48}>
                 {chartData.map((d, index) => (
                   <Cell key={index} fill={readinessColor(colors, d.readinessPercent)} />
                 ))}
@@ -84,7 +83,6 @@ function ReadinessByAreaChart({ data, isLoading }: { data?: ReadinessByArea[]; i
 function ReadinessByInstrumentTypeChart({ data, isLoading }: { data?: ReadinessByInstrumentType[]; isLoading: boolean }) {
   const colors = useChartColors();
   const chartData = (data ?? []).map((d) => ({ ...d, label: d.code, percent: d.readinessPercent ?? 0 }));
-  const height = Math.max(180, chartData.length * 32);
 
   return (
     <Card>
@@ -97,16 +95,16 @@ function ReadinessByInstrumentTypeChart({ data, isLoading }: { data?: ReadinessB
         ) : chartData.length === 0 ? (
           <ChartEmptyState />
         ) : (
-          <ResponsiveContainer width="100%" height={height}>
-            <BarChart data={chartData} layout="vertical" margin={{ left: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={colors.border} horizontal={false} />
-              <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={false} tickLine={false} />
-              <YAxis type="category" dataKey="label" tick={{ fontSize: 12, fill: colors.text }} axisLine={false} tickLine={false} width={70} />
+          <ResponsiveContainer width="100%" height={280}>
+            <BarChart data={chartData} margin={{ top: 8, bottom: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke={colors.border} vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 12, fill: colors.text }} axisLine={false} tickLine={false} />
+              <YAxis type="number" domain={[0, 100]} tick={{ fontSize: 12, fill: colors['text-muted'] }} axisLine={false} tickLine={false} />
               <Tooltip
                 contentStyle={{ borderRadius: 8, border: `1px solid ${colors.border}`, fontSize: 12, background: 'hsl(var(--surface))', color: 'hsl(var(--text))' }}
                 formatter={(_value: number, _name, item) => [fmtPercent(item.payload.readinessPercent), item.payload.name]}
               />
-              <Bar dataKey="percent" radius={[0, 4, 4, 0]} maxBarSize={18}>
+              <Bar dataKey="percent" radius={[4, 4, 0, 0]} maxBarSize={48}>
                 {chartData.map((d, index) => (
                   <Cell key={index} fill={readinessColor(colors, d.readinessPercent)} />
                 ))}
