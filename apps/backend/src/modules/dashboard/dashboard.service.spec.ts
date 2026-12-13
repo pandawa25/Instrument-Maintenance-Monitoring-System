@@ -411,6 +411,35 @@ describe('DashboardService.getTrend — gabungan Corrective + Preventive', () =>
     expect(inProgressPoints.find((p) => p.date === '2026-11-12')?.value).toBe(1); // PM IN_PROGRESS ikut terhitung
     expect(repo.getMaintenanceDatesInRange).not.toHaveBeenCalled();
   });
+
+  // Regresi bug "tren Preventive flat 0 padahal datanya ada": PM yang sudah COMPLETED
+  // di-bucket berdasarkan executionDate (tanggal aktual dikerjakan), BUKAN
+  // pmPeriod.plannedDate (tanggal rencana periode, bisa jauh di luar rentang chart).
+  it('PM COMPLETED di-bucket pakai executionDate, bukan plannedDate periode', async () => {
+    const repo = buildRepository({
+      pmExecutionDatesInRange: [
+        // plannedDate periode di luar rentang 1-30 Nov, tapi executionDate (aktual
+        // dikerjakan) di dalam rentang -> harus tetap terhitung tanggal 10 Nov.
+        { executionDate: new Date('2026-11-10'), pmPeriod: { plannedDate: new Date('2026-09-01') } },
+      ],
+    });
+    const service = new DashboardService(repo as any);
+
+    const points = await service.getTrend('maintenance_total', from, to, 'preventive');
+
+    expect(points.find((p) => p.date === '2026-11-10')?.value).toBe(1);
+  });
+
+  it('PM PENDING (belum ada executionDate) tetap fallback ke plannedDate', async () => {
+    const repo = buildRepository({
+      pmExecutionDatesInRange: [{ executionDate: null, pmPeriod: { plannedDate: new Date('2026-11-20') } }],
+    });
+    const service = new DashboardService(repo as any);
+
+    const points = await service.getTrend('maintenance_open', from, to, 'preventive');
+
+    expect(points.find((p) => p.date === '2026-11-20')?.value).toBe(1);
+  });
 });
 
 describe('DashboardService.getCharts — Maintenance by Area, Corrective & Preventive terpisah', () => {

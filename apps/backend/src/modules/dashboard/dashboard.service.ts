@@ -745,7 +745,9 @@ export class DashboardService {
           includePreventive ? this.repository.getPmExecutionDatesInRange(from, to) : Promise.resolve([]),
         ]);
         cmRows.forEach((r) => bump(r.maintenanceDate));
-        pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
+        // executionDate (tanggal aktual dikerjakan) kalau sudah ada, plannedDate cuma
+        // fallback untuk eksekusi yang belum dikerjakan (lihat catatan di repository).
+        pmRows.forEach((r: any) => bump(r.executionDate ?? r.pmPeriod.plannedDate));
         break;
       }
 
@@ -756,7 +758,9 @@ export class DashboardService {
           includePreventive ? this.repository.getPmExecutionDatesInRange(from, to, 'PENDING') : Promise.resolve([]),
         ]);
         cmRows.forEach((r) => bump(r.maintenanceDate));
-        pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
+        // executionDate (tanggal aktual dikerjakan) kalau sudah ada, plannedDate cuma
+        // fallback untuk eksekusi yang belum dikerjakan (lihat catatan di repository).
+        pmRows.forEach((r: any) => bump(r.executionDate ?? r.pmPeriod.plannedDate));
         break;
       }
 
@@ -770,7 +774,9 @@ export class DashboardService {
           includePreventive ? this.repository.getPmExecutionDatesInRange(from, to, 'IN_PROGRESS') : Promise.resolve([]),
         ]);
         cmRows.forEach((r) => bump(r.maintenanceDate));
-        pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
+        // executionDate (tanggal aktual dikerjakan) kalau sudah ada, plannedDate cuma
+        // fallback untuk eksekusi yang belum dikerjakan (lihat catatan di repository).
+        pmRows.forEach((r: any) => bump(r.executionDate ?? r.pmPeriod.plannedDate));
         break;
       }
 
@@ -780,7 +786,9 @@ export class DashboardService {
           includePreventive ? this.repository.getPmExecutionDatesInRange(from, to, 'COMPLETED') : Promise.resolve([]),
         ]);
         cmRows.forEach((r) => bump(r.maintenanceDate));
-        pmRows.forEach((r) => bump(r.pmPeriod.plannedDate));
+        // executionDate (tanggal aktual dikerjakan) kalau sudah ada, plannedDate cuma
+        // fallback untuk eksekusi yang belum dikerjakan (lihat catatan di repository).
+        pmRows.forEach((r: any) => bump(r.executionDate ?? r.pmPeriod.plannedDate));
         break;
       }
 
@@ -815,7 +823,7 @@ export class DashboardService {
       case 'kpi_pm_pending': {
         const status = metric === 'kpi_pm_completed' ? 'COMPLETED' : 'PENDING';
         const rows = await this.repository.getPmExecutionDatesInRange(from, to, status);
-        rows.forEach((r) => bump(r.pmPeriod.plannedDate));
+        rows.forEach((r: any) => bump(r.executionDate ?? r.pmPeriod.plannedDate));
         break;
       }
 

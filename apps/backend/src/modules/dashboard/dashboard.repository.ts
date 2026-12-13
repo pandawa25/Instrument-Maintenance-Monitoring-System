@@ -378,10 +378,25 @@ export class DashboardRepository {
     });
   }
 
+  // Dipakai getTrend() (chart "Grafik Performa Maintenance" + kotak summary clickable).
+  // FIX: sebelumnya filter & bucket SELALU pakai pmPeriod.plannedDate — PM yang sudah
+  // COMPLETED dengan executionDate (tanggal AKTUAL dikerjakan) di dalam rentang [from, to)
+  // tapi plannedDate periode-nya di LUAR rentang itu jadi tidak ikut terhitung sama sekali
+  // (ter-filter habis di WHERE), sehingga tren Preventive bisa tampil flat 0 padahal datanya
+  // ada. Sekarang konsisten dengan getPmExecutionDatesLastMonths/getPmExecutionCountByArea:
+  // executionDate dipakai kalau sudah ada (PM sudah dikerjakan), plannedDate cuma fallback
+  // untuk eksekusi yang belum dikerjakan (PENDING/IN_PROGRESS, executionDate masih null).
   async getPmExecutionDatesInRange(from: Date, to: Date, status?: PmExecutionStatus) {
     return this.prisma.pmPeriodExecution.findMany({
-      where: { deletedAt: null, ...(status ? { status } : {}), pmPeriod: { plannedDate: { gte: from, lt: to } } },
-      select: { pmPeriod: { select: { plannedDate: true } } },
+      where: {
+        deletedAt: null,
+        ...(status ? { status } : {}),
+        OR: [
+          { executionDate: { gte: from, lt: to } },
+          { executionDate: null, pmPeriod: { plannedDate: { gte: from, lt: to } } },
+        ],
+      },
+      select: { executionDate: true, pmPeriod: { select: { plannedDate: true } } },
     });
   }
 

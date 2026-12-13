@@ -136,6 +136,30 @@ describe('DashboardRepository.getPmExecutionCountByArea — filter tanggal (Date
   });
 });
 
+// Regresi bug "tren Preventive flat 0 padahal datanya ada" — lihat catatan di
+// DashboardRepository.getPmExecutionDatesInRange.
+describe('DashboardRepository.getPmExecutionDatesInRange', () => {
+  it('filter OR: executionDate dalam rentang, ATAU (executionDate null + plannedDate periode dalam rentang)', async () => {
+    const { repository, prisma } = buildRepository();
+    const from = new Date('2026-11-01');
+    const to = new Date('2026-11-30');
+
+    await repository.getPmExecutionDatesInRange(from, to, 'COMPLETED');
+
+    expect(prisma.pmPeriodExecution.findMany).toHaveBeenCalledWith({
+      where: {
+        deletedAt: null,
+        status: 'COMPLETED',
+        OR: [
+          { executionDate: { gte: from, lt: to } },
+          { executionDate: null, pmPeriod: { plannedDate: { gte: from, lt: to } } },
+        ],
+      },
+      select: { executionDate: true, pmPeriod: { select: { plannedDate: true } } },
+    });
+  });
+});
+
 describe('DashboardRepository.getPmExecutionsInPeriod', () => {
   it('query mengecualikan status CANCELLED (status: { not: "CANCELLED" })', async () => {
     const { repository, prisma } = buildRepository();
